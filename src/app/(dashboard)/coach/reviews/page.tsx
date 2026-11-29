@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { CheckCircle2, MessageSquare } from 'lucide-react'
 import { ReviewCard, type ReviewItem } from '@/components/coach/review-card'
+import { SkippedDayCard, type SkippedDayItem } from '@/components/coach/skipped-day-card'
 import { MEDIA_BUCKET, SIGNED_URL_TTL_SECONDS, signedUrlMap, type MediaType } from '@/lib/media'
 import { cn } from '@/lib/utils'
 import { formatDuration, formatReps, scheduleForWeek, type RoutineStructure } from '@/lib/validations/routine'
@@ -79,6 +80,27 @@ export default async function ReviewsPage({ searchParams }: { searchParams: Prom
     return [`${ex.sets} × ${volume}`, load].filter(Boolean).join(' · ')
   }
 
+  const { data: skippedRows } = await supabase
+    .from('skipped_days')
+    .select('id, athlete_id, week, day, reason, created_at, reviewed_at')
+    .order('created_at', { ascending: false })
+    .limit(50)
+  const pendingSkipped = (skippedRows ?? []).filter(s => (status === 'pending' ? s.reviewed_at === null : s.reviewed_at !== null))
+  const skippedAthleteIds = [...new Set(pendingSkipped.map(s => s.athlete_id as string))]
+  const { data: skippedProfiles } = skippedAthleteIds.length
+    ? await supabase.from('profiles').select('id, full_name').in('id', skippedAthleteIds)
+    : { data: [] }
+  const nameByAthlete = new Map((skippedProfiles ?? []).map(p => [p.id as string, (p.full_name as string | null) || 'Alumno']))
+  const skippedItems: SkippedDayItem[] = pendingSkipped.map(s => ({
+    id: s.id as string,
+    athleteName: nameByAthlete.get(s.athlete_id as string) ?? 'Alumno',
+    week: s.week as number,
+    day: s.day as number,
+    reason: s.reason as string | null,
+    createdAt: s.created_at as string,
+    reviewed: s.reviewed_at !== null,
+  }))
+
   const items: ReviewItem[] = (rows ?? []).map(r => {
     const sets = (loggedSets ?? [])
       .filter(s => s.athlete_routine_id === r.athlete_routine_id && s.exercise_id === r.exercise_id && s.week === r.week && s.day === r.day)
@@ -122,8 +144,8 @@ export default async function ReviewsPage({ searchParams }: { searchParams: Prom
         <h1 className="text-3xl font-semibold tracking-tight text-foreground">Revisiones</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           {status === 'pending'
-            ? items.length > 0
-              ? `${items.length} por revisar`
+            ? items.length + skippedItems.length > 0
+              ? `${items.length + skippedItems.length} por revisar`
               : 'Todo al día'
             : 'Lo que ya respondiste'}
         </p>
@@ -146,7 +168,7 @@ export default async function ReviewsPage({ searchParams }: { searchParams: Prom
 
       {error ? (
         <div className="rounded-2xl bg-card px-6 py-12 text-center text-destructive ring-1 ring-foreground/10">{error.message}</div>
-      ) : items.length === 0 ? (
+      ) : items.length === 0 && skippedItems.length === 0 ? (
         <div className="rounded-2xl bg-card px-6 py-14 text-center ring-1 ring-foreground/10">
           {status === 'pending' ? (
             <CheckCircle2 className="mx-auto mb-3 h-10 w-10 text-success" />
@@ -162,6 +184,9 @@ export default async function ReviewsPage({ searchParams }: { searchParams: Prom
         </div>
       ) : (
         <div className="divide-y divide-border overflow-hidden rounded-2xl bg-card ring-1 ring-foreground/10">
+          {skippedItems.map(item => (
+            <SkippedDayCard key={`${item.id}-${item.reviewed}`} item={item} />
+          ))}
           {items.map((item, i) => (
             <ReviewCard key={`${item.id}-${item.reviewedAt}`} item={item} defaultOpen={status === 'pending' && i === 0} />
           ))}

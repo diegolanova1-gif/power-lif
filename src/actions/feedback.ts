@@ -56,6 +56,28 @@ export async function replyToFeedback(input: z.infer<typeof replySchema>) {
   return { success: true }
 }
 
+// RLS (skipped_days_coach_update) limits this to the coach's own athletes
+export async function setSkippedDayReviewed(skippedDayId: string, reviewed: boolean) {
+  if (!z.string().uuid().safeParse(skippedDayId).success) return { error: 'ID inválido' }
+
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return { error: 'No autenticado' }
+
+  const { data, error } = await supabase
+    .from('skipped_days')
+    .update({ reviewed_at: reviewed ? new Date().toISOString() : null })
+    .eq('id', skippedDayId)
+    .select('id')
+
+  if (error) return { error: error.message }
+  if (!data?.length) return { error: 'Registro no encontrado o sin permisos' }
+
+  revalidatePath('/coach/reviews')
+  revalidatePath('/coach', 'layout')
+  return { success: true }
+}
+
 // Coach frees storage by deleting media already reviewed
 export async function deleteFeedbackMedia(mediaId: string) {
   if (!z.string().uuid().safeParse(mediaId).success) return { error: 'ID inválido' }

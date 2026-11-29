@@ -63,8 +63,13 @@ export default async function AthleteTodayPage() {
     .eq('athlete_id', user.id)
     .eq('athlete_routine_id', routine.id)
 
+  const { data: skippedRows } = await supabase
+    .from('skipped_days')
+    .select('week, day')
+    .eq('athlete_routine_id', routine.id)
+
   const days = plannedDays(structure)
-  const target = days[nextDayIndex(days, (allSets ?? []).filter(s => s.extra_type !== 'freeform'))]
+  const target = days[nextDayIndex(days, (allSets ?? []).filter(s => s.extra_type !== 'freeform'), skippedRows ?? [])]
   const currentWeek = target?.week ?? routine.current_week
   const currentDay = target?.day ?? routine.current_day
 

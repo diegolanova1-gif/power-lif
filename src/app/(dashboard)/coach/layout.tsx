@@ -50,10 +50,11 @@ export default async function DashboardLayout({
   }
 
   // RLS scopes this to the coach's athletes
-  const { count: pendingReviews } = await supabase
-    .from('exercise_feedback')
-    .select('id', { count: 'exact', head: true })
-    .is('reviewed_at', null)
+  const [{ count: pendingFeedback }, { count: pendingSkipped }] = await Promise.all([
+    supabase.from('exercise_feedback').select('id', { count: 'exact', head: true }).is('reviewed_at', null),
+    supabase.from('skipped_days').select('id', { count: 'exact', head: true }).is('reviewed_at', null),
+  ])
+  const pendingReviews = (pendingFeedback ?? 0) + (pendingSkipped ?? 0)
 
   const { data: deletionNotices } = await supabase
     .from('account_deletions')
@@ -66,7 +67,7 @@ export default async function DashboardLayout({
     { name: 'Alumnos', href: '/coach/athletes', icon: Users },
     { name: 'Rutinas', href: '/coach/routines', icon: FileText },
     { name: 'Rendimiento', href: '/coach/analytics', icon: BarChart },
-    { name: 'Revisiones', href: '/coach/reviews', icon: MessageSquare, badge: pendingReviews ?? 0 },
+    { name: 'Revisiones', href: '/coach/reviews', icon: MessageSquare, badge: pendingReviews },
     { name: 'Teams', href: '/coach/teams', icon: Trophy },
     { name: 'Perfil', href: '/coach/profile', icon: UserRound },
     ...(profile.is_admin ? [{ name: 'Admin', href: '/admin', icon: Shield }] : []),

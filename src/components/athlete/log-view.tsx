@@ -1,9 +1,10 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Flame, Loader2, PartyPopper } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Flame, Loader2, PartyPopper, BedDouble } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { Textarea } from '@/components/ui/textarea'
 import { createClient } from '@/lib/supabase/client'
 import { cn } from '@/lib/utils'
 import { ExerciseFeedback } from '@/components/athlete/exercise-feedback'
@@ -34,6 +35,10 @@ export function LogView({ initialData }: LogViewProps) {
   const [e1rmByExercise, setE1rmByExercise] = useState<Record<string, number>>(initialData?.best ?? {})
   const [lastWeightByExercise, setLastWeightByExercise] = useState<Record<string, number>>(initialData?.lastWeight ?? {})
   const [lastRepsByExercise, setLastRepsByExercise] = useState<Record<string, number>>(initialData?.lastReps ?? {})
+  const [skippedByKey, setSkippedByKey] = useState<Record<string, string | null>>(initialData?.skippedByKey ?? {})
+  const [skipOpen, setSkipOpen] = useState(false)
+  const [skipReason, setSkipReason] = useState('')
+  const [skipSaving, setSkipSaving] = useState(false)
   const [session, setSession] = useState<{ userId: string; athleteRoutineId: string } | null>(initialData?.session ?? null)
   const [startedAt, setStartedAt] = useState<string | null>(initialData?.startedAt ?? null)
   const [loading, setLoading] = useState(!initialData)
@@ -56,6 +61,7 @@ export function LogView({ initialData }: LogViewProps) {
       if (resetIndex) setCurrentDayIndex(result.currentIndex)
       setPointerIndex(result.currentIndex)
       setSetsByKey(result.setsByKey)
+      setSkippedByKey(result.skippedByKey)
       setRealDateByDay(result.realDateByDay)
       setLastWeightByExercise(result.lastWeight)
       setLastRepsByExercise(result.lastReps)
@@ -168,6 +174,45 @@ export function LogView({ initialData }: LogViewProps) {
 
   const currentDate = dateOf(currentDay.week, currentDay.day)
   const currentLogged = isLogged(currentDay.week, currentDay.day)
+  const skipKey = `${currentDay.week}-${currentDay.day}`
+  const isSkipped = skipKey in skippedByKey
+
+  async function markSkipped() {
+    setSkipSaving(true)
+    const reason = skipReason.trim() || null
+    const { error } = await supabase.from('skipped_days').upsert(
+      { athlete_id: session!.userId, athlete_routine_id: session!.athleteRoutineId, week: currentDay.week, day: currentDay.day, reason },
+      { onConflict: 'athlete_routine_id,week,day' }
+    )
+    setSkipSaving(false)
+    if (error) {
+      toast.error('No se pudo guardar')
+      return
+    }
+    setSkippedByKey(prev => ({ ...prev, [skipKey]: reason }))
+    setSkipOpen(false)
+    setSkipReason('')
+    if (currentDayIndex < days.length - 1) goTo(currentDayIndex + 1)
+  }
+
+  async function undoSkipped() {
+    setSkipSaving(true)
+    const { error } = await supabase
+      .from('skipped_days')
+      .delete()
+      .eq('athlete_routine_id', session!.athleteRoutineId)
+      .eq('week', currentDay.week)
+      .eq('day', currentDay.day)
+    setSkipSaving(false)
+    if (error) {
+      toast.error('No se pudo deshacer')
+      return
+    }
+    setSkippedByKey(prev => {
+      const { [skipKey]: _removed, ...rest } = prev
+      return rest
+    })
+  }
 
   return (
     <div className="space-y-6 pb-8">
@@ -228,6 +273,46 @@ export function LogView({ initialData }: LogViewProps) {
           <div className={`h-full rounded-full transition-all duration-500 ease-out ${allDone ? 'bg-success' : loggedSets > 0 ? 'bg-warning' : 'bg-primary'}`} style={{ width: `${setsPercent}%` }} />
         </div>
       </div>
+
+      {isSkipped && (
+        <div className="flex flex-col items-center gap-3 rounded-xl bg-card px-5 py-5 text-center ring-1 ring-foreground/10 sm:flex-row sm:text-left">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-muted">
+            <BedDouble className="h-5 w-5 text-foreground" />
+          </div>
+          <div className="flex-1">
+            <p className="font-semibold text-foreground">No entrenaste este día</p>
+            {skippedByKey[skipKey] && <p className="text-sm text-muted-foreground">{skippedByKey[skipKey]}</p>}
+          </div>
+          <Button variant="outline" onClick={undoSkipped} disabled={skipSaving}>Deshacer</Button>
+        </div>
+      )}
+
+      {!isSkipped && loggedSets === 0 && (
+        skipOpen ? (
+          <div className="space-y-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+            <p className="text-sm font-medium text-foreground">¿Por qué no entrenaste? (opcional)</p>
+            <Textarea
+              value={skipReason}
+              onChange={e => setSkipReason(e.target.value)}
+              maxLength={500}
+              rows={3}
+              placeholder="Ej: lesión, viaje, trabajo..."
+            />
+            <div className="flex gap-2">
+              <Button onClick={markSkipped} disabled={skipSaving} className="flex-1">
+                {skipSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Confirmar
+              </Button>
+              <Button variant="outline" onClick={() => { setSkipOpen(false); setSkipReason('') }} disabled={skipSaving}>Cancelar</Button>
+            </div>
+          </div>
+        ) : (
+          <Button variant="outline" className="w-full" onClick={() => setSkipOpen(true)}>
+            <BedDouble className="mr-2 h-4 w-4" />
+            No entrené
+          </Button>
+        )
+      )}
 
       {allExercisesTouched && (
         <div className={cn(

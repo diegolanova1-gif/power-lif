@@ -14,12 +14,18 @@ export function plannedDays(structure: RoutineStructure): PlannedDay[] {
   )
 }
 
-// Index of the day after the last fully touched day (every exercise has >=1 set).
-export function nextDayIndex(days: PlannedDay[], sets: { week: number; day: number; exercise_id: string }[]): number {
+// Index of the day after the last handled day: fully touched (every exercise has >=1 set) or marked "no entrené".
+export function nextDayIndex(
+  days: PlannedDay[],
+  sets: { week: number; day: number; exercise_id: string }[],
+  skipped: { week: number; day: number }[] = []
+): number {
   const logged = new Set(sets.map(s => `${s.week}-${s.day}-${s.exercise_id}`))
+  const skippedKeys = new Set(skipped.map(s => `${s.week}-${s.day}`))
   let lastDone = -1
   days.forEach((d, i) => {
-    if (d.exerciseIds.length > 0 && d.exerciseIds.every(id => logged.has(`${d.week}-${d.day}-${id}`))) lastDone = i
+    const touched = d.exerciseIds.length > 0 && d.exerciseIds.every(id => logged.has(`${d.week}-${d.day}-${id}`))
+    if (touched || skippedKeys.has(`${d.week}-${d.day}`)) lastDone = i
   })
   return Math.max(0, Math.min(lastDone + 1, days.length - 1))
 }
