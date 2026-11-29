@@ -84,7 +84,7 @@ export function AthleteAnalytics({
   athletes,
   initialAthleteId,
 }: {
-  athletes: { id: string; full_name: string | null }[]
+  athletes?: { id: string; full_name: string | null }[]
   initialAthleteId: string
 }) {
   const router = useRouter()
@@ -171,20 +171,22 @@ export function AthleteAnalytics({
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-4">
-        <Select
-          value={athleteId}
-          onValueChange={selectAthlete}
-          items={Object.fromEntries(athletes.map(a => [a.id, a.full_name || 'Sin nombre']))}
-        >
-          <SelectTrigger className="w-full sm:w-72">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {athletes.map(a => (
-              <SelectItem key={a.id} value={a.id} label={a.full_name || 'Sin nombre'}>{a.full_name || 'Sin nombre'}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        {athletes && (
+          <Select
+            value={athleteId}
+            onValueChange={selectAthlete}
+            items={Object.fromEntries(athletes.map(a => [a.id, a.full_name || 'Sin nombre']))}
+          >
+            <SelectTrigger className="w-full sm:w-72">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {athletes.map(a => (
+                <SelectItem key={a.id} value={a.id} label={a.full_name || 'Sin nombre'}>{a.full_name || 'Sin nombre'}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
         <div className="inline-flex w-fit rounded-lg bg-muted p-1">
           {RANGE_ORDER.map(r => (
             <button
