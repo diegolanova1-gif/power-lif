@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Dumbbell, ArrowRight, ChevronRight, CheckCircle } from 'lucide-react'
 import { weekdayName } from '@/lib/weekdays'
 import { formatReps, scheduleForWeek } from '@/lib/validations/routine'
+import { nextDayIndex, plannedDays } from '@/lib/next-day'
 
 const CATEGORY_LABELS: Record<string, string> = {
   squat: 'Sentadilla',
@@ -56,8 +57,19 @@ export default async function AthleteTodayPage() {
     )
   }
 
-  const todaySchedule = scheduleForWeek(structure, routine.current_week).find(
-    (d: any) => d.day === routine.current_day
+  const { data: allSets } = await supabase
+    .from('sets_log')
+    .select('week, day, exercise_id, extra_type')
+    .eq('athlete_id', user.id)
+    .eq('athlete_routine_id', routine.id)
+
+  const days = plannedDays(structure)
+  const target = days[nextDayIndex(days, (allSets ?? []).filter(s => s.extra_type !== 'freeform'))]
+  const currentWeek = target?.week ?? routine.current_week
+  const currentDay = target?.day ?? routine.current_day
+
+  const todaySchedule = scheduleForWeek(structure, currentWeek).find(
+    (d: any) => d.day === currentDay
   )
 
   if (!todaySchedule) {
@@ -79,19 +91,11 @@ export default async function AthleteTodayPage() {
 
   const exerciseIds = todaySchedule.exercises.map((e: any) => e.exercise_id)
 
-  const [{ data: exercises }, { data: setsLogged }] = await Promise.all([
-    supabase
-      .from('exercises')
-      .select('id, name, category')
-      .in('id', exerciseIds),
-    supabase
-      .from('sets_log')
-      .select('id')
-      .eq('athlete_id', user.id)
-      .eq('athlete_routine_id', routine.id)
-      .eq('week', routine.current_week)
-      .eq('day', routine.current_day),
-  ])
+  const { data: exercises } = await supabase
+    .from('exercises')
+    .select('id, name, category')
+    .in('id', exerciseIds)
+  const setsLogged = (allSets ?? []).filter(s => s.week === currentWeek && s.day === currentDay)
 
   const exerciseMap = new Map(exercises?.map(e => [e.id, e]) || [])
 
@@ -110,19 +114,19 @@ export default async function AthleteTodayPage() {
   })
 
   const totalSets = dayExercises.reduce((sum: number, e: any) => sum + e.sets, 0)
-  const loggedCount = setsLogged?.length || 0
+  const loggedCount = setsLogged.length
   const completedToday = loggedCount >= totalSets && totalSets > 0
   const pct = totalSets > 0 ? Math.min(100, Math.round((loggedCount / totalSets) * 100)) : 0
 
   const logHref = (exerciseId: string) =>
-    `/athlete/log?exercise=${exerciseId}&week=${routine.current_week}&day=${routine.current_day}`
+    `/athlete/log?exercise=${exerciseId}&week=${currentWeek}&day=${currentDay}`
 
   return (
     <div className="flex flex-col gap-8">
       <div>
         <h1 className="text-3xl font-semibold tracking-tight text-foreground">Hoy</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          {(routine as any).routine?.name} · Semana {routine.current_week} · {weekdayName(routine.current_day)}
+          {(routine as any).routine?.name} · Semana {currentWeek} · {weekdayName(currentDay)}
         </p>
       </div>
 

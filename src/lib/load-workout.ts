@@ -1,5 +1,6 @@
 import type { Prescription, LoggedSet } from '@/components/athlete/exercise-log-card'
 import { scheduleForWeek, type RoutineStructure } from '@/lib/validations/routine'
+import { nextDayIndex } from '@/lib/next-day'
 
 export interface DayData {
   week: number
@@ -88,7 +89,12 @@ export async function loadWorkout(supabase: { auth: any; from: any }): Promise<W
         })),
     }))
   )
-  const target = days.findIndex(d => d.week === routine.current_week && d.day === routine.current_day)
+  const target = days.length
+    ? nextDayIndex(
+        days.map(d => ({ week: d.week, day: d.day, exerciseIds: d.exercises.map(e => e.exercise_id) })),
+        (sets ?? []).filter((s: any) => s.extra_type !== 'freeform')
+      )
+    : -1
 
   const setsByKey: Record<string, LoggedSet[]> = {}
   for (const s of sets ?? []) {
