@@ -45,34 +45,34 @@ export function FloatingStopwatch({ onClose }: FloatingStopwatchProps) {
 
   return (
     <div className="fixed top-0 left-1/2 -translate-x-1/2 z-50 flex h-16 items-center">
-      <div className="flex items-center gap-2.5 rounded-full bg-card px-3.5 py-1.5 shadow-lg ring-1 ring-foreground/10 animate-in fade-in zoom-in-95 duration-200">
-        <span className="font-mono text-lg font-semibold tabular-nums text-foreground min-w-[7ch] text-center">
-          {String(min).padStart(2, '0')}:{String(sec).padStart(2, '0')}<span className="text-sm opacity-60">.{String(cs).padStart(2, '0')}</span>
+      <div className="flex items-center gap-3 rounded-full bg-card px-4 py-2 shadow-lg ring-1 ring-foreground/10 animate-in fade-in zoom-in-95 duration-200">
+        <span className="font-mono text-2xl font-semibold tabular-nums text-foreground min-w-[8ch] text-center">
+          {String(min).padStart(2, '0')}:{String(sec).padStart(2, '0')}<span className="text-base opacity-60">.{String(cs).padStart(2, '0')}</span>
         </span>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={toggle}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-primary-foreground transition-transform active:scale-90"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-primary text-primary-foreground transition-transform active:scale-90"
             aria-label={running ? 'Pausar' : 'Reanudar'}
           >
-            {running ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 ml-0.5" />}
+            {running ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 ml-0.5" />}
           </button>
           <button
             type="button"
             onClick={reset}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-muted text-foreground transition-transform active:scale-90"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-muted text-foreground transition-transform active:scale-90"
             aria-label="Reiniciar"
           >
-            <RotateCcw className="h-3.5 w-3.5" />
+            <RotateCcw className="h-4 w-4" />
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-muted text-muted-foreground transition-transform active:scale-90"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-muted text-muted-foreground transition-transform active:scale-90"
             aria-label="Cerrar cronómetro"
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
       </div>
