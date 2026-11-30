@@ -17,6 +17,7 @@ import { createExercise, updateExerciseVideo, type CreateExerciseInput } from '@
 import { ExerciseCombobox } from '@/components/coach/exercise-combobox'
 import { WEEKDAYS, weekdayName } from '@/lib/weekdays'
 import { cn } from '@/lib/utils'
+import { blockNonNumericKey } from '@/lib/weight-input'
 import { routineStructureSchema, formatReps, scheduleForWeek, ROUTINE_GOALS, type RoutineStructure } from '@/lib/validations/routine'
 import { NewExerciseDialog } from '@/components/coach/new-exercise-dialog'
 import { RoutineStartPicker, type RoutineTemplate, type StartChoice } from '@/components/coach/routine-start-picker'
@@ -810,6 +811,7 @@ export function RoutineBuilder({ exercises: initialExercises, routine, athlete, 
                       <Input
                         className="rounded-r-none"
                         type="number" min={0} step={ex.load_type === 'kg' ? 0.1 : 1}
+                        onKeyDown={blockNonNumericKey}
                         placeholder={ex.load_type === 'kg' ? 'ej: 60' : 'ej: 75'}
                         value={ex.load_value ?? ''}
                         onChange={e => updateExercise(dayIndex, exIndex, { load_value: parseOptionalNumber(e.target.value) })}

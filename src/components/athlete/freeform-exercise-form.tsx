@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { createClient } from '@/lib/supabase/client'
+import { sanitizeWeight } from '@/lib/weight-input'
 import { createExercise } from '@/actions/exercises'
 
 interface Row {
@@ -151,7 +152,7 @@ export function FreeformExerciseForm({
               </div>
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Peso (kg)</Label>
-                <Input value={row.weight} onChange={e => updateRow(i, { weight: e.target.value })} placeholder="Vacío = corporal" className="w-32" />
+                <Input inputMode="decimal" value={row.weight} onChange={e => updateRow(i, { weight: sanitizeWeight(e.target.value) })} placeholder="Vacío = corporal" className="w-32" />
               </div>
               {rows.length > 1 && (
                 <Button type="button" variant="ghost" size="icon" onClick={() => setRows(prev => prev.filter((_, idx) => idx !== i))}>

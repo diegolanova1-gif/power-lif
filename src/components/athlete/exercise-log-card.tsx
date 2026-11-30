@@ -10,6 +10,7 @@ import { createClient } from '@/lib/supabase/client'
 import { createExercise } from '@/actions/exercises'
 import { formatDuration } from '@/lib/validations/routine'
 import { cn } from '@/lib/utils'
+import { sanitizeWeight } from '@/lib/weight-input'
 
 export interface Prescription {
   exercise_id: string
@@ -385,7 +386,7 @@ export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, las
                 </div>
                 <div className="flex-1 space-y-1">
                   <Label className="text-xs text-muted-foreground">Peso (kg)</Label>
-                  <Input inputMode="decimal" placeholder="0" value={row.weight} onChange={e => updateRow(i, { weight: e.target.value })} disabled={!row.done} />
+                  <Input inputMode="decimal" placeholder="0" value={row.weight} onChange={e => updateRow(i, { weight: sanitizeWeight(e.target.value) })} disabled={!row.done} />
                 </div>
                 <Button type="button" variant="ghost" size="icon" className="text-muted-foreground" onClick={() => setRows(prev => prev.filter((_, j) => j !== i))} aria-label={`Quitar serie ${i + 1}`}>
                   <X className="h-4 w-4" />
