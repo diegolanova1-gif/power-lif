@@ -10,7 +10,7 @@ const logSetSchema = z.object({
   week: z.number().int().min(1).max(52),
   day: z.number().int().min(1).max(7),
   set_number: z.number().int().min(1).max(20),
-  weight_kg: z.number().min(0).max(500).multipleOf(0.25),
+  weight_kg: z.number().min(0).max(500).multipleOf(0.05),
   reps: z.number().int().min(0).max(100),
   rpe: z.number().min(1).max(10).step(0.5).optional().nullable(),
   rir: z.number().min(0).max(10).step(0.5).optional().nullable(),

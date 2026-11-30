@@ -809,7 +809,7 @@ export function RoutineBuilder({ exercises: initialExercises, routine, athlete, 
                     <div className="flex">
                       <Input
                         className="rounded-r-none"
-                        type="number" min={0} step={ex.load_type === 'kg' ? 2.5 : 1}
+                        type="number" min={0} step={ex.load_type === 'kg' ? 0.1 : 1}
                         placeholder={ex.load_type === 'kg' ? 'ej: 60' : 'ej: 75'}
                         value={ex.load_value ?? ''}
                         onChange={e => updateExercise(dayIndex, exIndex, { load_value: parseOptionalNumber(e.target.value) })}

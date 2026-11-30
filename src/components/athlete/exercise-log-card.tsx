@@ -66,8 +66,6 @@ interface Row {
   done: boolean
 }
 
-const roundTo = (value: number, step: number) => Math.round(value / step) * step
-
 // Accepts "62,5" and "62.5"; empty = bodyweight (0)
 const parseKg = (text: string) => (text.trim() === '' ? 0 : Number(text.trim().replace(',', '.')))
 
@@ -85,7 +83,7 @@ export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, las
     p.load_type === 'kg' && p.load_value !== undefined
       ? p.load_value
       : p.load_type === 'percent' && p.load_value !== undefined && e1rm
-        ? roundTo((e1rm * p.load_value) / 100, 2.5)
+        ? Math.round((e1rm * p.load_value) / 10) / 10
         : null
   const suggestedKg = coachKg ?? lastWeight
   const isTimed = p.duration_seconds !== undefined
