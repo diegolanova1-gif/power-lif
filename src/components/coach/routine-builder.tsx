@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { Plus, Trash2, Loader2, ArrowLeft, Copy, Video, ExternalLink, Save, MoreHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { RestInput } from '@/components/coach/rest-input'
+import { NoteInput } from '@/components/coach/note-input'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -807,9 +808,9 @@ export function RoutineBuilder({ exercises: initialExercises, routine, athlete, 
                     </div>
                     <div className="space-y-1">
                       <Label className="text-xs text-muted-foreground">Comentario del bloque <span className="text-muted-foreground">(opcional)</span></Label>
-                      <Input
+                      <NoteInput
                         value={settings.note ?? ''}
-                        onChange={e => updateGroup(dayIndex, ex.group!, { note: e.target.value })}
+                        onChange={note => updateGroup(dayIndex, ex.group!, { note })}
                         placeholder="ej: hacer los ejercicios seguidos, sin pausa"
                         maxLength={300}
                       />
@@ -952,9 +953,9 @@ export function RoutineBuilder({ exercises: initialExercises, routine, athlete, 
                 </div>
                 <div className="mt-2 space-y-1">
                   <Label className="text-xs text-muted-foreground">Nota para el alumno <span className="text-muted-foreground">(opcional, ej: "codos pegados al cuerpo")</span></Label>
-                  <Input
+                  <NoteInput
                     value={ex.note ?? ''}
-                    onChange={e => updateExercise(dayIndex, exIndex, { note: e.target.value })}
+                    onChange={note => updateExercise(dayIndex, exIndex, { note })}
                     placeholder="Indicación técnica de este ejercicio"
                     maxLength={300}
                   />
