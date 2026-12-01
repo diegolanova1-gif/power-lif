@@ -25,6 +25,7 @@ export interface Prescription {
   rpe_target?: number
   rest_seconds?: number
   note?: string
+  group?: string
   video_url?: string | null
 }
 

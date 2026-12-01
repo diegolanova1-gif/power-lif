@@ -15,11 +15,23 @@ import { exerciseCompliance } from '@/lib/calculations/compliance'
 import { makeDateResolver, isToday } from '@/lib/schedule-dates'
 import { celebrateNewMilestones } from '@/lib/celebrate-milestones'
 import { loadWorkout, setsKey, type DayData, type WorkoutData } from '@/lib/load-workout'
+import { formatGroupRest, groupTitle } from '@/lib/validations/routine'
 import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
 
 interface LogViewProps {
   initialData: WorkoutData | null
+}
+
+// Ejercicios consecutivos con la misma letra de grupo se dibujan dentro de un solo recuadro
+function exerciseBlocks(exercises: Prescription[]) {
+  const blocks: { group?: string; start: number; items: Prescription[] }[] = []
+  exercises.forEach((ex, i) => {
+    const last = blocks.at(-1)
+    if (ex.group && last?.group === ex.group) last.items.push(ex)
+    else blocks.push({ group: ex.group, start: i, items: [ex] })
+  })
+  return blocks
 }
 
 export function LogView({ initialData }: LogViewProps) {
@@ -366,29 +378,45 @@ export function LogView({ initialData }: LogViewProps) {
       )}
 
       <div className="space-y-3">
-        {currentDay.exercises.map(exercise => (
-          <ExerciseLogCard
-            key={`${currentDay.week}-${currentDay.day}-${exercise.exercise_id}`}
-            prescription={exercise}
-            logged={setsByKey[setsKey(currentDay.week, currentDay.day, exercise.exercise_id)] ?? []}
-            e1rm={e1rmByExercise[exercise.exercise_id] ?? null}
-            lastWeight={lastWeightByExercise[exercise.exercise_id] ?? null}
-            lastReps={lastRepsByExercise[exercise.exercise_id] ?? null}
-            session={{ athleteId: session.userId, athleteRoutineId: session.athleteRoutineId, week: currentDay.week, day: currentDay.day }}
-            onSaved={sets => saveSets(exercise.exercise_id, sets)}
-            expanded={openId === exercise.exercise_id}
-            onToggle={() => setOpenId(id => (id === exercise.exercise_id ? null : exercise.exercise_id))}
-          >
-            <ExerciseFeedback
-              athleteId={session.userId}
-              athleteRoutineId={session.athleteRoutineId}
-              exerciseId={exercise.exercise_id}
-              week={currentDay.week}
-              day={currentDay.day}
-              partial={exerciseCompliance(exercise, setsByKey[setsKey(currentDay.week, currentDay.day, exercise.exercise_id)] ?? []) === 'partial'}
-            />
-          </ExerciseLogCard>
-        ))}
+        {exerciseBlocks(currentDay.exercises).map(block => {
+          const cards = block.items.map((exercise, i) => (
+            <ExerciseLogCard
+              key={`${currentDay.week}-${currentDay.day}-${block.start + i}-${exercise.exercise_id}`}
+              prescription={exercise}
+              logged={setsByKey[setsKey(currentDay.week, currentDay.day, exercise.exercise_id)] ?? []}
+              e1rm={e1rmByExercise[exercise.exercise_id] ?? null}
+              lastWeight={lastWeightByExercise[exercise.exercise_id] ?? null}
+              lastReps={lastRepsByExercise[exercise.exercise_id] ?? null}
+              session={{ athleteId: session.userId, athleteRoutineId: session.athleteRoutineId, week: currentDay.week, day: currentDay.day }}
+              onSaved={sets => saveSets(exercise.exercise_id, sets)}
+              expanded={openId === exercise.exercise_id}
+              onToggle={() => setOpenId(id => (id === exercise.exercise_id ? null : exercise.exercise_id))}
+            >
+              <ExerciseFeedback
+                athleteId={session.userId}
+                athleteRoutineId={session.athleteRoutineId}
+                exerciseId={exercise.exercise_id}
+                week={currentDay.week}
+                day={currentDay.day}
+                partial={exerciseCompliance(exercise, setsByKey[setsKey(currentDay.week, currentDay.day, exercise.exercise_id)] ?? []) === 'partial'}
+              />
+            </ExerciseLogCard>
+          ))
+          if (!block.group) return cards
+          const settings = currentDay.groups?.find(g => g.group === block.group)
+          return (
+            <div key={`group-${block.group}-${block.start}`} className="space-y-2 rounded-2xl border-2 border-primary/40 bg-primary/5 p-2">
+              <div className="space-y-0.5 px-2 pt-1">
+                <p className="text-xs font-semibold uppercase tracking-wide text-primary">
+                  {groupTitle(block.items.length, settings?.rest_mode)} {block.group} · {settings?.rest_mode === 'between' ? 'se hacen alternados' : 'se hacen seguidos'}
+                </p>
+                {settings && formatGroupRest(settings) && <p className="text-xs font-medium">{formatGroupRest(settings)}</p>}
+                {settings?.note && <p className="text-xs text-muted-foreground">{settings.note}</p>}
+              </div>
+              {cards}
+            </div>
+          )
+        })}
       </div>
     </div>
   )

@@ -13,17 +13,41 @@ export const routineExerciseSchema = z.object({
   rpe_target: z.number().min(1).max(10).optional(),
   rest_seconds: z.number().int().min(0).max(600).optional(),
   note: z.string().max(300).optional(), // coach's tip/cue for this exercise
+  group: z.string().regex(/^[A-Z]$/).optional(), // same letter = superserie / triserie / circuito
   order: z.number().int().min(0),
 }).refine(e => e.reps !== undefined || e.duration_seconds !== undefined, {
   message: 'Definí repeticiones o duración',
   path: ['reps'],
 })
 
+export const routineGroupSchema = z.object({
+  group: z.string().regex(/^[A-Z]$/),
+  rest_mode: z.enum(['between', 'round']).optional(),
+  rest_seconds: z.number().int().min(0).max(600).optional(),
+  note: z.string().max(300).optional(),
+})
+
+export type RoutineGroup = z.infer<typeof routineGroupSchema>
+
+/** Seguidos (descanso al final de la vuelta) = superserie/triserie/circuito; con descanso entre ejercicios = bloque alternado */
+export function groupTitle(size: number, restMode?: RoutineGroup['rest_mode']) {
+  if (restMode === 'between') return 'Bloque de series alternadas'
+  return size === 2 ? 'Superserie' : size === 3 ? 'Triserie' : 'Circuito'
+}
+
+/** "Descanso 60s entre ejercicios" / "Descanso 90s al terminar cada vuelta" */
+export function formatGroupRest(g: Pick<RoutineGroup, 'rest_mode' | 'rest_seconds'>) {
+  if (g.rest_seconds === undefined) return ''
+  return `Descanso ${formatDuration(g.rest_seconds)} ${g.rest_mode === 'between' ? 'entre ejercicios' : 'al terminar cada vuelta'}`
+}
+
 // Day within a week
 export const routineDaySchema = z.object({
   day: z.number().int().min(1).max(7),
   name: z.string().min(1).max(50),
   exercises: z.array(routineExerciseSchema).min(1),
+  // Config de cada bloque combinado: descanso entre ejercicios o al terminar cada vuelta + comentario
+  groups: z.array(routineGroupSchema).optional(),
 })
 
 // Full routine structure

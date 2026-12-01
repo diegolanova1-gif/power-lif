@@ -1,11 +1,12 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { toast } from 'sonner'
 import { Plus, Trash2, Loader2, ArrowLeft, Copy, Video, ExternalLink, Save, MoreHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { RestInput } from '@/components/coach/rest-input'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -18,7 +19,7 @@ import { ExerciseCombobox } from '@/components/coach/exercise-combobox'
 import { WEEKDAYS, weekdayName } from '@/lib/weekdays'
 import { cn } from '@/lib/utils'
 import { blockNonNumericKey } from '@/lib/weight-input'
-import { routineStructureSchema, formatReps, scheduleForWeek, ROUTINE_GOALS, type RoutineStructure } from '@/lib/validations/routine'
+import { routineStructureSchema, formatReps, scheduleForWeek, ROUTINE_GOALS, groupTitle, type RoutineStructure, type RoutineGroup } from '@/lib/validations/routine'
 import { NewExerciseDialog } from '@/components/coach/new-exercise-dialog'
 import { RoutineStartPicker, type RoutineTemplate, type StartChoice } from '@/components/coach/routine-start-picker'
 
@@ -53,15 +54,25 @@ interface BuilderExercise {
   rpe_target?: number
   rest_seconds?: number
   note?: string
+  /** Misma letra = ejercicios combinados (superserie, triserie, circuito) */
+  group?: string
 }
 
+const GROUP_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+
 type LoadType = 'kg' | 'percent'
+
+type GroupSettings = Omit<RoutineGroup, 'group'>
 
 interface BuilderDay {
   day: number
   name: string
   exercises: BuilderExercise[]
+  groups?: Record<string, GroupSettings>
 }
+
+const cloneGroups = (groups?: Record<string, GroupSettings>) =>
+  groups && Object.fromEntries(Object.entries(groups).map(([k, v]) => [k, { ...v }]))
 
 interface RoutineBuilderProps {
   exercises: ExerciseOption[]
@@ -127,11 +138,13 @@ function toBuilderDays(schedule: RoutineStructure['schedule']): BuilderDay[] {
         rpe_target: e.rpe_target,
         rest_seconds: e.rest_seconds,
         note: e.note,
+        group: e.group,
       })),
+    groups: d.groups && Object.fromEntries(d.groups.map(({ group, ...rest }) => [group, rest])),
   }))
 }
 
-const cloneDays = (days: BuilderDay[]) => days.map(d => ({ ...d, exercises: d.exercises.map(e => ({ ...e })) }))
+const cloneDays = (days: BuilderDay[]) => days.map(d => ({ ...d, exercises: d.exercises.map(e => ({ ...e })), groups: cloneGroups(d.groups) }))
 
 // Every week explicit in the builder (weeks without a plan repeat week 1)
 function toBuilderWeeks(structure: RoutineStructure): BuilderDay[][] {
@@ -155,8 +168,21 @@ function toStructureSchedule(days: BuilderDay[]): RoutineStructure['schedule'] {
       ...(ex.rpe_target !== undefined && { rpe_target: ex.rpe_target }),
       ...(ex.rest_seconds !== undefined && { rest_seconds: ex.rest_seconds }),
       ...(ex.note?.trim() && { note: ex.note.trim() }),
+      ...(ex.group && { group: ex.group }),
       order,
     })),
+    ...(() => {
+      const used = new Set(d.exercises.map(e => e.group).filter(Boolean))
+      const groups = Object.entries(d.groups ?? {})
+        .filter(([g, s]) => used.has(g) && (s.rest_seconds !== undefined || s.note?.trim()))
+        .map(([group, s]) => ({
+          group,
+          rest_mode: s.rest_mode ?? 'round',
+          ...(s.rest_seconds !== undefined && { rest_seconds: s.rest_seconds }),
+          ...(s.note?.trim() && { note: s.note.trim() }),
+        }))
+      return groups.length ? { groups } : {}
+    })(),
   }))
 }
 
@@ -328,7 +354,7 @@ export function RoutineBuilder({ exercises: initialExercises, routine, athlete, 
     // Each week gets a copy of its own version of the source day
     setAllWeeks(w => {
       const source = w.find(d => d.day === sourceDay)
-      return source ? [...w, { day: next, name: source.name, exercises: source.exercises.map(e => ({ ...e })) }] : w
+      return source ? [...w, { day: next, name: source.name, exercises: source.exercises.map(e => ({ ...e })), groups: cloneGroups(source.groups) }] : w
     })
     toast.success(`Copiado al ${weekdayName(next)}`)
   }
@@ -356,6 +382,12 @@ export function RoutineBuilder({ exercises: initialExercises, routine, athlete, 
     toast.success(result.video_url ? 'Video guardado' : 'Video quitado')
   }
 
+  function updateGroup(dayIndex: number, group: string, patch: Partial<GroupSettings>) {
+    setSchedule(prev =>
+      prev.map((d, i) => (i === dayIndex ? { ...d, groups: { ...d.groups, [group]: { ...d.groups?.[group], ...patch } } } : d))
+    )
+  }
+
   function updateExercise(dayIndex: number, exIndex: number, patch: Partial<BuilderExercise>) {
     setSchedule(prev =>
       prev.map((d, i) =>
@@ -376,7 +408,29 @@ export function RoutineBuilder({ exercises: initialExercises, routine, athlete, 
 
   function removeExercise(dayIndex: number, exIndex: number) {
     setSchedule(prev =>
-      prev.map((d, i) => (i === dayIndex ? { ...d, exercises: d.exercises.filter((_, j) => j !== exIndex) } : d))
+      prev.map((d, i) => {
+        if (i !== dayIndex) return d
+        const rest = d.exercises.filter((_, j) => j !== exIndex)
+        const group = d.exercises[exIndex].group
+        // Un grupo de uno solo deja de ser grupo
+        const alone = group && rest.filter(e => e.group === group).length === 1
+        return { ...d, exercises: alone ? rest.map(e => (e.group === group ? { ...e, group: undefined } : e)) : rest }
+      })
+    )
+  }
+
+  function addCombinedExercise(dayIndex: number, exIndex: number) {
+    setSchedule(prev =>
+      prev.map((d, i) => {
+        if (i !== dayIndex) return d
+        const source = d.exercises[exIndex]
+        const used = new Set(d.exercises.map(e => e.group).filter(Boolean))
+        const group = source.group ?? [...GROUP_LETTERS].find(l => !used.has(l))
+        const exercises = d.exercises.map((e, j) => (j === exIndex ? { ...e, group } : e))
+        const lastMember = exercises.reduce((last, e, j) => (e.group === group ? j : last), exIndex)
+        exercises.splice(lastMember + 1, 0, { ...emptyExercise(source.load_type), group })
+        return { ...d, exercises }
+      })
     )
   }
 
@@ -725,7 +779,45 @@ export function RoutineBuilder({ exercises: initialExercises, routine, athlete, 
           </CardHeader>
           <CardContent className="space-y-3">
             {day.exercises.map((ex, exIndex) => (
-              <div key={exIndex} className="rounded-xl border border-l-4 border-l-primary bg-primary/10 p-3">
+              <Fragment key={exIndex}>
+              {ex.group && day.exercises[exIndex - 1]?.group !== ex.group && (() => {
+                const settings = day.groups?.[ex.group] ?? {}
+                const mode = settings.rest_mode ?? 'round'
+                return (
+                  <div className="space-y-2 rounded-xl border-2 border-dashed border-primary/40 p-3">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-primary">
+                      {groupTitle(day.exercises.filter(e => e.group === ex.group).length, mode)} {ex.group} · configuración del bloque
+                    </p>
+                    <div className="flex flex-wrap items-end gap-3">
+                      <div className="space-y-1">
+                        <Label className="text-xs text-muted-foreground">Descanso del bloque</Label>
+                        <div className="flex">
+                          <Button type="button" size="sm" variant={mode === 'between' ? 'default' : 'outline'} className="rounded-r-none" onClick={() => updateGroup(dayIndex, ex.group!, { rest_mode: 'between' })}>
+                            Entre ejercicios
+                          </Button>
+                          <Button type="button" size="sm" variant={mode === 'round' ? 'default' : 'outline'} className="rounded-l-none border-l-0" onClick={() => updateGroup(dayIndex, ex.group!, { rest_mode: 'round' })}>
+                            Al terminar cada vuelta
+                          </Button>
+                        </div>
+                      </div>
+                      <div className="w-36 space-y-1">
+                        <Label className="text-xs text-muted-foreground">Tiempo</Label>
+                        <RestInput value={settings.rest_seconds} onChange={rest_seconds => updateGroup(dayIndex, ex.group!, { rest_seconds })} />
+                      </div>
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs text-muted-foreground">Comentario del bloque <span className="text-muted-foreground">(opcional)</span></Label>
+                      <Input
+                        value={settings.note ?? ''}
+                        onChange={e => updateGroup(dayIndex, ex.group!, { note: e.target.value })}
+                        placeholder="ej: hacer los ejercicios seguidos, sin pausa"
+                        maxLength={300}
+                      />
+                    </div>
+                  </div>
+                )
+              })()}
+              <div className="rounded-xl border border-l-4 border-l-primary bg-primary/10 p-3">
                 <div className="flex items-end gap-2">
                   <div className="flex-1 space-y-1">
                     <Label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
@@ -733,6 +825,11 @@ export function RoutineBuilder({ exercises: initialExercises, routine, athlete, 
                         {exIndex + 1}
                       </span>
                       Ejercicio
+                      {ex.group && (
+                        <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                          {groupTitle(day.exercises.filter(e => e.group === ex.group).length, day.groups?.[ex.group]?.rest_mode)} {ex.group}
+                        </span>
+                      )}
                     </Label>
                     <ExerciseCombobox
                       exercises={exercises}
@@ -741,6 +838,17 @@ export function RoutineBuilder({ exercises: initialExercises, routine, athlete, 
                       onCreate={createExerciseInline}
                     />
                   </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="text-muted-foreground"
+                    onClick={() => addCombinedExercise(dayIndex, exIndex)}
+                    title="Agregar otro ejercicio combinado (superserie, triserie, circuito)"
+                  >
+                    <Plus className="h-4 w-4" />
+                    Combinar
+                  </Button>
                   <Button
                     type="button"
                     variant="ghost"
@@ -838,12 +946,8 @@ export function RoutineBuilder({ exercises: initialExercises, routine, athlete, 
                     />
                   </div>
                   <div className="space-y-1">
-                    <Label className="text-xs text-muted-foreground">Descanso <span className="text-muted-foreground">(seg)</span></Label>
-                    <Input
-                      type="number" min={0} max={600} step={15} placeholder="ej: 90"
-                      value={ex.rest_seconds ?? ''}
-                      onChange={e => updateExercise(dayIndex, exIndex, { rest_seconds: parseOptionalNumber(e.target.value) })}
-                    />
+                    <Label className="text-xs text-muted-foreground">Descanso</Label>
+                    <RestInput value={ex.rest_seconds} onChange={rest_seconds => updateExercise(dayIndex, exIndex, { rest_seconds })} />
                   </div>
                 </div>
                 <div className="mt-2 space-y-1">
@@ -884,6 +988,7 @@ export function RoutineBuilder({ exercises: initialExercises, routine, athlete, 
                   )
                 })()}
               </div>
+              </Fragment>
             ))}
             <Button type="button" variant="outline" size="sm" onClick={() => addExercise(dayIndex)}>
               <Plus className="h-4 w-4" />

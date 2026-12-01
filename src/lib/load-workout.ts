@@ -1,5 +1,5 @@
 import type { Prescription, LoggedSet } from '@/components/athlete/exercise-log-card'
-import { scheduleForWeek, type RoutineStructure } from '@/lib/validations/routine'
+import { scheduleForWeek, type RoutineStructure, type RoutineGroup } from '@/lib/validations/routine'
 import { nextDayIndex } from '@/lib/next-day'
 
 export interface DayData {
@@ -7,6 +7,7 @@ export interface DayData {
   day: number
   name: string
   exercises: Prescription[]
+  groups?: RoutineGroup[]
 }
 
 export interface WorkoutData {
@@ -91,7 +92,9 @@ export async function loadWorkout(supabase: { auth: any; from: any }): Promise<W
           rpe_target: e.rpe_target,
           rest_seconds: e.rest_seconds,
           note: e.note,
+          group: e.group,
         })),
+      groups: d.groups,
     }))
   )
   const target = days.length
