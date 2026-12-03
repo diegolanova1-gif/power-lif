@@ -1,8 +1,7 @@
-import { Bell, MessageSquare } from 'lucide-react'
+import { Bell } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { weekdayName } from '@/lib/weekdays'
-import { MarkMessagesRead } from '@/components/athlete/mark-messages-read'
-import { cn } from '@/lib/utils'
+import { NotificationItem } from '@/components/athlete/notification-item'
 
 export default async function AthleteNotificationsPage() {
   const supabase = await createClient()
@@ -10,7 +9,7 @@ export default async function AthleteNotificationsPage() {
 
   const { data: rows } = await supabase
     .from('coach_messages')
-    .select('id, week, day, feedback_id, body, created_at, updated_at, read_at, exercise:exercises(name)')
+    .select('id, week, day, feedback_id, body, updated_at, read_at, exercise:exercises(name)')
     .eq('athlete_id', user?.id ?? '')
     .order('updated_at', { ascending: false })
     .limit(100)
@@ -25,9 +24,8 @@ export default async function AthleteNotificationsPage() {
       title: m.feedback_id ? `Respuesta a tu nota${exercise ? ` en ${exercise.name}` : ''}` : m.day ? 'Devolución del día' : 'Devolución de la semana',
       when,
       body: m.body as string,
-      at: m.updated_at as string,
+      date: new Date(m.updated_at as string).toLocaleDateString('es-AR', { day: 'numeric', month: 'numeric', timeZone: 'America/Argentina/Buenos_Aires' }),
       unread: m.read_at === null,
-      isReply: !!m.feedback_id,
     }
   })
   const unread = messages.filter(m => m.unread).length
@@ -50,33 +48,10 @@ export default async function AthleteNotificationsPage() {
       ) : (
         <div className="divide-y divide-border overflow-hidden rounded-2xl bg-card ring-1 ring-foreground/10">
           {messages.map(m => (
-            <div key={m.id} className={cn('flex gap-3 px-4 py-3.5', m.unread && 'bg-primary/5')}>
-              <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                <MessageSquare className="h-4 w-4" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-baseline justify-between gap-3">
-                  <p className="font-medium text-foreground">
-                    {m.title}
-                    {m.unread && (
-                      <span className="ml-2 rounded-full bg-primary px-1.5 py-0.5 align-middle text-[10px] font-semibold text-primary-foreground">
-                        Nuevo
-                      </span>
-                    )}
-                  </p>
-                  <span className="shrink-0 text-xs text-muted-foreground" suppressHydrationWarning>
-                    {new Date(m.at).toLocaleDateString('es-AR', { day: 'numeric', month: 'numeric', timeZone: 'America/Argentina/Buenos_Aires' })}
-                  </span>
-                </div>
-                {m.when && <p className="text-xs text-muted-foreground">{m.when}</p>}
-                <p className="mt-1.5 whitespace-pre-wrap text-sm text-foreground">{m.body}</p>
-              </div>
-            </div>
+            <NotificationItem key={m.id} {...m} />
           ))}
         </div>
       )}
-
-      {unread > 0 && <MarkMessagesRead />}
     </div>
   )
 }

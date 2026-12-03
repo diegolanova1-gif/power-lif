@@ -3,15 +3,16 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { Bell } from 'lucide-react'
-import { MESSAGES_READ_EVENT } from '@/components/athlete/mark-messages-read'
+
+export const MESSAGE_READ_EVENT = 'coach-message-read'
 
 export function NotificationsBell({ unread }: { unread: number }) {
   const [count, setCount] = useState(unread)
 
   useEffect(() => {
-    const clear = () => setCount(0)
-    window.addEventListener(MESSAGES_READ_EVENT, clear)
-    return () => window.removeEventListener(MESSAGES_READ_EVENT, clear)
+    const onRead = () => setCount(c => Math.max(0, c - 1))
+    window.addEventListener(MESSAGE_READ_EVENT, onRead)
+    return () => window.removeEventListener(MESSAGE_READ_EVENT, onRead)
   }, [])
 
   return (
