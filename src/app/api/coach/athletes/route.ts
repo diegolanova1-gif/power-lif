@@ -90,6 +90,13 @@ export async function POST(request: NextRequest) {
       }
       athleteId = data.user.id
       created = true
+
+      // Signup trigger creates the profile inactive; only server-side creation activates it
+      const { error: activateError } = await admin.from('profiles').update({ active: true }).eq('id', athleteId)
+      if (activateError) {
+        console.error('Error activating athlete profile:', activateError)
+        return NextResponse.json({ error: 'No se pudo activar la cuenta del alumno' }, { status: 500 })
+      }
     }
 
     const { error: linkError } = await admin
@@ -103,8 +110,8 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json({ success: true, created, athleteId })
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error in POST /api/coach/athletes:', error)
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 })
   }
 }

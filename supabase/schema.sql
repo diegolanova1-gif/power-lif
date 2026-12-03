@@ -119,6 +119,7 @@ CREATE INDEX IF NOT EXISTS idx_bodyweight_athlete ON bodyweight_log(athlete_id);
 CREATE INDEX IF NOT EXISTS idx_routines_structure_gin ON routines USING GIN (structure);
 
 -- Row Level Security
+ALTER TABLE organizations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE coach_athletes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE routines ENABLE ROW LEVEL SECURITY;
@@ -250,16 +251,18 @@ CREATE POLICY "exercises_coach_insert" ON exercises
     AND auth.uid() IN (SELECT id FROM profiles WHERE role = 'coach')
   );
 
--- Function to auto-create profile on signup
+-- Function to auto-create profile on signup.
+-- Toda cuenta nace como alumno inactivo; las rutas server-side fijan role y active.
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS TRIGGER AS $$
 BEGIN
-  INSERT INTO public.profiles (id, role, full_name, email)
+  INSERT INTO public.profiles (id, role, full_name, email, active)
   VALUES (
     NEW.id,
-    CASE WHEN NEW.raw_user_meta_data->>'role' = 'athlete' THEN 'athlete' ELSE 'coach' END,
+    'athlete',
     NEW.raw_user_meta_data->>'full_name',
-    NEW.email
+    NEW.email,
+    false
   );
   RETURN NEW;
 END;
@@ -293,6 +296,7 @@ ALTER TABLE profiles ADD COLUMN IF NOT EXISTS is_admin BOOLEAN NOT NULL DEFAULT 
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS plan TEXT NOT NULL DEFAULT 'basic';
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS student_limit INT DEFAULT 15; -- NULL = sin límite
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS active BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS current_period_end timestamptz;
 
 ALTER TABLE profiles DROP CONSTRAINT IF EXISTS profiles_plan_check;
 ALTER TABLE profiles ADD CONSTRAINT profiles_plan_check CHECK (plan IN ('basic', 'pro'));
@@ -309,8 +313,10 @@ BEGIN
     OR NEW.plan IS DISTINCT FROM OLD.plan
     OR NEW.student_limit IS DISTINCT FROM OLD.student_limit
     OR NEW.active IS DISTINCT FROM OLD.active
+    OR NEW.email IS DISTINCT FROM OLD.email
+    OR NEW.current_period_end IS DISTINCT FROM OLD.current_period_end
   ) THEN
-    RAISE EXCEPTION 'No tienes permiso para cambiar el plan o el estado de la cuenta' USING ERRCODE = '42501';
+    RAISE EXCEPTION 'No tienes permiso para cambiar ese campo de tu cuenta' USING ERRCODE = '42501';
   END IF;
   RETURN NEW;
 END;

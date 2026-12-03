@@ -174,6 +174,7 @@ async function main() {
       email: `${PREFIX}${key}${DOMAIN}`, password: PASSWORD, email_confirm: true,
       user_metadata: { role, full_name: name },
     }), `crear ${key}`)
+    must(await db.from('profiles').update({ role, active: true }).eq('id', user.id), `activar ${key}`)
     return user.id
   }
 

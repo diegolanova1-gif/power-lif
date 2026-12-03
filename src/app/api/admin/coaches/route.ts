@@ -29,18 +29,19 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: message }, { status: 400 })
     }
 
-    // Profile row is created by the signup trigger; set the plan on it
+    // Signup trigger creates every profile as an inactive athlete; promote it here
     const { error: planError } = await admin
       .from('profiles')
-      .update({ plan, student_limit })
+      .update({ role: 'coach', active: true, plan, student_limit })
       .eq('id', data.user.id)
     if (planError) {
-      return NextResponse.json({ error: `Cuenta creada, pero no se pudo asignar el plan: ${planError.message}` }, { status: 500 })
+      console.error('Error activating coach profile:', planError)
+      return NextResponse.json({ error: 'Cuenta creada, pero no se pudo activar. Reintentá desde el panel.' }, { status: 500 })
     }
 
     return NextResponse.json({ success: true, coachId: data.user.id })
   } catch (error) {
     console.error('Error in POST /api/admin/coaches:', error)
-    return NextResponse.json({ error: (error as Error).message }, { status: 500 })
+    return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 })
   }
 }

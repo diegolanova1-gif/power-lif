@@ -48,6 +48,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ success: true, email: data.user.email })
   } catch (error) {
     console.error('Error in POST /api/coach/athletes/[id]/password:', error)
-    return NextResponse.json({ error: (error as Error).message }, { status: 500 })
+    return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 })
   }
 }
