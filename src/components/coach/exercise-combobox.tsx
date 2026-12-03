@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState } from 'react'
 import { Check, Loader2, Plus, Search } from 'lucide-react'
-import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import type { ExerciseOption } from '@/components/coach/routine-builder'
 
@@ -20,7 +20,7 @@ interface ExerciseComboboxProps {
 
 export function ExerciseCombobox({ exercises, value, onChange, onCreate }: ExerciseComboboxProps) {
   const listId = useId()
-  const inputRef = useRef<HTMLInputElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
   const selected = exercises.find(e => e.id === value)
 
   const [query, setQuery] = useState('')
@@ -50,7 +50,7 @@ export function ExerciseCombobox({ exercises, value, onChange, onCreate }: Exerc
     if (exercise) choose(exercise.id)
   }
 
-  function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+  function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === 'ArrowDown') {
       e.preventDefault()
       setOpen(true)
@@ -72,13 +72,14 @@ export function ExerciseCombobox({ exercises, value, onChange, onCreate }: Exerc
   return (
     <div className="relative">
       <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-      <Input
+      <Textarea
         ref={inputRef}
+        rows={1}
         role="combobox"
         aria-expanded={open}
         aria-controls={listId}
         aria-autocomplete="list"
-        className="pl-8"
+        className="min-h-9 resize-none py-1.5 pl-8"
         placeholder="Escribe un ejercicio..."
         value={open ? query : selected?.name ?? ''}
         onFocus={() => {

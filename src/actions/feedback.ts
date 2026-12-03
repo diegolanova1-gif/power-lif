@@ -51,7 +51,7 @@ export async function replyToFeedback(input: z.infer<typeof replySchema>) {
     }
   }
 
-  revalidatePath('/coach/reviews')
+  revalidatePath('/coach/reviews', 'layout')
   revalidatePath('/coach', 'layout')
   return { success: true }
 }
@@ -73,7 +73,7 @@ export async function setSkippedDayReviewed(skippedDayId: string, reviewed: bool
   if (error) return { error: error.message }
   if (!data?.length) return { error: 'Registro no encontrado o sin permisos' }
 
-  revalidatePath('/coach/reviews')
+  revalidatePath('/coach/reviews', 'layout')
   revalidatePath('/coach', 'layout')
   return { success: true }
 }
@@ -99,7 +99,7 @@ export async function deleteFeedbackMedia(mediaId: string) {
   const { error } = await supabase.from('exercise_media').delete().eq('id', mediaId)
   if (error) return { error: error.message }
 
-  revalidatePath('/coach/reviews')
+  revalidatePath('/coach/reviews', 'layout')
   return { success: true }
 }
 
