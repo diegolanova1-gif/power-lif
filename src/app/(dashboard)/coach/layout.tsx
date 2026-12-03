@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { LayoutDashboard, Users, FileText, BarChart, UserRound, Settings, MessageSquare, Trophy, Shield } from 'lucide-react'
+import { Bell, LayoutDashboard, Users, FileText, BarChart, UserRound, Settings, MessageSquare, Trophy, Shield } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { SignOutItem } from '@/components/layout/sign-out-item'
 import { FabMenu } from '@/components/layout/fab-menu'
@@ -101,7 +101,21 @@ export default async function DashboardLayout({
                 ))}
               </nav>
             </div>
-            <div className="flex items-center gap-4">
+            <div className="order-2 md:ml-auto md:mr-2">
+              <Link
+                href="/coach/reviews"
+                className="relative flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                aria-label={pendingReviews > 0 ? `Revisiones: ${pendingReviews} pendientes` : 'Revisiones'}
+              >
+                <Bell className="h-5 w-5" />
+                {pendingReviews > 0 && (
+                  <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
+                    {pendingReviews > 9 ? '9+' : pendingReviews}
+                  </span>
+                )}
+              </Link>
+            </div>
+            <div className="order-first md:order-last">
               <DropdownMenu>
                 <DropdownMenuTrigger render={<Button variant="ghost" className="relative h-8 w-8 rounded-full" />}>
                   <Avatar className="h-8 w-8">
@@ -109,7 +123,7 @@ export default async function DashboardLayout({
                     <AvatarFallback>{profile.full_name?.charAt(0).toUpperCase() || 'U'}</AvatarFallback>
                   </Avatar>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent className="w-56" align="end">
+                <DropdownMenuContent className="w-56" align="start">
                   <div className="px-2 py-1.5">
                     <p className="text-sm font-medium">{profile.full_name}</p>
                     <p className="text-xs text-muted-foreground truncate">{user.email}</p>
