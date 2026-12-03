@@ -1,6 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { getCoachNews } from '@/lib/server/alerts'
-import { NewsRow } from '@/components/coach/news-ticker'
+import { NewsAutoRefresh, NewsRow } from '@/components/coach/news-ticker'
 import { Newspaper } from 'lucide-react'
 
 export default async function CoachNewsPage() {
@@ -10,6 +10,7 @@ export default async function CoachNewsPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      <NewsAutoRefresh />
       <div>
         <h1 className="text-3xl font-semibold tracking-tight text-foreground">Noticias</h1>
         <p className="mt-1 text-sm text-muted-foreground">Novedades positivas y negativas de tus alumnos</p>

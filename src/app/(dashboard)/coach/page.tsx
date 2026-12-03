@@ -56,6 +56,7 @@ export default async function CoachDashboard() {
   ])
 
   const pending = pendingReviews ?? 0
+  const unseenNews = news.filter(n => !n.seen)
   const hasAthletes = !!athletes && athletes.length > 0
 
   const metrics = [
@@ -80,10 +81,10 @@ export default async function CoachDashboard() {
         </Link>
       </div>
 
-      {news.length > 0 ? (
-        <NewsTicker items={news} />
+      {unseenNews.length > 0 ? (
+        <NewsTicker items={unseenNews} />
       ) : (
-        hasAthletes && <p className="px-1 text-sm text-muted-foreground">Sin noticias por ahora.</p>
+        hasAthletes && <p className="px-1 text-sm text-muted-foreground">Sin noticias nuevas. <Link href="/coach/news" className="text-primary hover:underline">Ver todas</Link></p>
       )}
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">

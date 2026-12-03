@@ -2,6 +2,7 @@ import type { createServerClient } from '@supabase/ssr'
 import { calculateStreak, calculateWeeklyAdherence, type StreakSetLog, type AthleteRoutine } from '@/lib/calculations/adherence'
 import { detectAdherenceDrop, detectStreakBroken, detectOneRMStalled, detectNewPR, toneOf, type AthleteAlert, type NewsItem } from '@/lib/calculations/alerts'
 import { mondayOf } from '@/lib/schedule-dates'
+import { nextDayIndex, plannedDays } from '@/lib/next-day'
 import type { RoutineStructure } from '@/lib/validations/routine'
 
 type Supabase = ReturnType<typeof createServerClient>
@@ -45,15 +46,20 @@ export async function getAthleteAlerts(supabase: Supabase, coachId: string): Pro
       const structure = assigned?.structure as RoutineStructure | null
       if (!assigned || !structure) return { athleteId: athlete.id, athleteName: athlete.name, alerts: [] }
 
-      const routine = { ...assigned, sessions_per_week: structure.schedule?.length || 4 } as AthleteRoutine
-
-      const [{ data: sets }, { data: estimates }] = await Promise.all([
+      const [{ data: sets }, { data: estimates }, { data: skipped }] = await Promise.all([
         supabase.from('sets_log').select('week, day, exercise_id, completed_at, extra_type').eq('athlete_routine_id', assigned.id),
         supabase
           .from('estimated_1rm')
           .select('estimated_1rm, calculated_at, exercises(category, is_competition_lift)')
           .eq('athlete_id', athlete.id),
+        supabase.from('skipped_days').select('week, day').eq('athlete_routine_id', assigned.id),
       ])
+
+      // Misma semana que ve el alumno: la calcula por lo registrado, no por current_week (puede quedar atrasado)
+      const days = plannedDays(structure)
+      const target = days[nextDayIndex(days, (sets ?? []).filter(s => s.extra_type !== 'freeform'), skipped ?? [])]
+      const currentWeek = target?.week ?? assigned.current_week
+      const routine = { ...assigned, current_week: currentWeek, sessions_per_week: structure.schedule?.length || 4 } as AthleteRoutine
 
       const alerts: AthleteAlert[] = []
 
@@ -133,8 +139,8 @@ export async function getCoachNews(supabase: Supabase, coachId: string): Promise
   const news: NewsItem[] = []
 
   for (const s of summaries) {
-    s.alerts.forEach((a, i) => {
-      news.push({ id: `${s.athleteId}-${a.type}-${i}`, athleteId: s.athleteId, athleteName: s.athleteName, type: a.type, message: a.message, date: a.date ?? nowIso })
+    s.alerts.forEach(a => {
+      news.push({ id: `${s.athleteId}-${a.type}-${a.message}`, athleteId: s.athleteId, athleteName: s.athleteName, type: a.type, message: a.message, date: a.date ?? nowIso, seen: false })
     })
   }
 
@@ -168,7 +174,7 @@ export async function getCoachNews(supabase: Supabase, coachId: string): Promise
     }
     for (const [key, d] of days) {
       const weekday = new Date(d.date).toLocaleDateString('es-AR', { weekday: 'long', timeZone: 'America/Argentina/Buenos_Aires' })
-      news.push({ id: `session-${key}`, athleteId: d.athleteId, athleteName: names.get(d.athleteId) ?? 'Alumno', type: 'session_done', message: `Entrenó el ${weekday}`, date: d.date })
+      news.push({ id: `session-${key}`, athleteId: d.athleteId, athleteName: names.get(d.athleteId) ?? 'Alumno', type: 'session_done', message: `Entrenó el ${weekday}`, date: d.date, seen: false })
     }
 
     for (const f of feedback ?? []) {
@@ -181,9 +187,19 @@ export async function getCoachNews(supabase: Supabase, coachId: string): Promise
         type: 'feedback_flag',
         message: `${what}${ex ? ` en ${ex.name}` : ''}`,
         date: f.created_at as string,
+        seen: false,
       })
     }
   }
 
-  return news.filter(n => new Date(n.date) >= since).sort((a, b) => b.date.localeCompare(a.date))
+  const { data: seenRows } = await (supabase as any)
+    .from('coach_news_seen')
+    .select('news_id')
+    .eq('coach_id', coachId)
+  const seen = new Set(((seenRows ?? []) as { news_id: string }[]).map(r => r.news_id))
+
+  return news
+    .filter(n => new Date(n.date) >= since)
+    .map(n => ({ ...n, seen: seen.has(n.id) }))
+    .sort((a, b) => b.date.localeCompare(a.date))
 }

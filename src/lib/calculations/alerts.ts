@@ -27,6 +27,7 @@ export interface NewsItem {
   type: AlertType
   message: string
   date: string
+  seen: boolean
 }
 
 /** 3+ semanas reales con datos, cayendo dos semanas seguidas, y ya por debajo del 70%. */

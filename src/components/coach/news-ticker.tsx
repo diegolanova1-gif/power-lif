@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { ChevronRight, AlertTriangle, Flame, TrendingDown, Trophy, CheckCircle2, Dumbbell, MessageSquareWarning } from 'lucide-react'
+import { markNewsSeen } from '@/actions/news'
 import { toneOf, type AlertType, type NewsItem } from '@/lib/calculations/alerts'
 
 const NEWS_ICON: Record<AlertType, typeof Flame> = {
@@ -37,7 +39,10 @@ export function NewsRow({ item }: { item: NewsItem }) {
   return (
     <Link
       href={`/coach/athletes/${item.athleteId}`}
-      className={`flex items-center gap-3 border-l-4 px-4 py-3 transition-colors ${
+      onClick={() => {
+        if (!item.seen) markNewsSeen(item.id)
+      }}
+      className={`flex items-center gap-3 border-l-4 px-4 py-3 transition-colors ${item.seen ? 'opacity-50 ' : ''}${
         positive
           ? 'border-success bg-success/10 hover:bg-success/15'
           : 'border-destructive bg-destructive/10 hover:bg-destructive/15'
@@ -65,6 +70,20 @@ export function NewsRow({ item }: { item: NewsItem }) {
   )
 }
 
+export function NewsAutoRefresh({ everyMs = 5 * 60 * 1000 }: { everyMs?: number }) {
+  const router = useRouter()
+  useEffect(() => {
+    const t = setInterval(() => router.refresh(), everyMs)
+    const onVisible = () => document.visibilityState === 'visible' && router.refresh()
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      clearInterval(t)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [router, everyMs])
+  return null
+}
+
 export function NewsTicker({ items }: { items: NewsItem[] }) {
   const [page, setPage] = useState(0)
   const pages = Math.ceil(items.length / 2)
@@ -75,10 +94,15 @@ export function NewsTicker({ items }: { items: NewsItem[] }) {
     return () => clearInterval(t)
   }, [pages])
 
+  useEffect(() => {
+    if (page >= pages) setPage(0)
+  }, [page, pages])
+
   const visible = items.slice(page * 2, page * 2 + 2)
 
   return (
     <section className="flex flex-col gap-2">
+      <NewsAutoRefresh />
       <div className="flex items-center justify-between px-1">
         <Link href="/coach/news" className="text-sm font-medium text-muted-foreground hover:text-foreground">
           Noticias
