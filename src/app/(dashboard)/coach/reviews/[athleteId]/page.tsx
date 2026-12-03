@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server'
 import { ReviewCard, type ReviewItem } from '@/components/coach/review-card'
 import { SkippedDayCard, type SkippedDayItem } from '@/components/coach/skipped-day-card'
 import { MarkNotifiedButton } from '@/components/coach/mark-notified-button'
+import { CoachMessageForm } from '@/components/coach/coach-message-form'
 import { MEDIA_BUCKET, SIGNED_URL_TTL_SECONDS, signedUrlMap, type MediaType } from '@/lib/media'
 import { exerciseCompliance, repsShortfall, sessionCompliance, type ComplianceStatus } from '@/lib/calculations/compliance'
 import { weekdayName, weekdayShort } from '@/lib/weekdays'
@@ -299,6 +300,24 @@ export default async function AthleteReviewsPage({
   const selectedReal = selected ? realDay(selected.week, selected.day) : null
   const extraIds =[...new Set(sessionSets.map(s => s.exercise_id as string))].filter(id => !selectedPlan?.exercises.some(e => e.exercise_id === id))
 
+  const { data: sentRows } = selected && assignment
+    ? await supabase
+        .from('coach_messages')
+        .select('id, day, body, created_at, read_at')
+        .eq('athlete_routine_id', assignment.id)
+        .eq('week', selected.week)
+        .is('feedback_id', null)
+        .or(`day.eq.${selected.day},day.is.null`)
+        .order('created_at', { ascending: true })
+    : { data: [] }
+  const sentMessages = (sentRows ?? []).map(m => ({
+    id: m.id as string,
+    day: m.day as number | null,
+    body: m.body as string,
+    createdAt: m.created_at as string,
+    read: m.read_at !== null,
+  }))
+
   const total = items.length + skippedItems.length
 
   return (
@@ -434,6 +453,15 @@ export default async function AthleteReviewsPage({
                 </div>
               ))}
             </div>
+          )}
+          {assignment && (
+            <CoachMessageForm
+              athleteId={athleteId}
+              athleteRoutineId={assignment.id}
+              week={selected.week}
+              day={selected.day}
+              messages={sentMessages}
+            />
           )}
           <h3 className="mt-2 text-sm font-medium text-muted-foreground">Notas, videos y fotos del día</h3>
         </section>

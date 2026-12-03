@@ -22,6 +22,12 @@ export async function replyToFeedback(input: z.infer<typeof replySchema>) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { error: 'No autenticado' }
 
+  const { data: previous } = await supabase
+    .from('exercise_feedback')
+    .select('coach_reply')
+    .eq('id', feedbackId)
+    .maybeSingle()
+
   const { data, error } = await supabase
     .from('exercise_feedback')
     .update({
@@ -29,10 +35,34 @@ export async function replyToFeedback(input: z.infer<typeof replySchema>) {
       reviewed_at: markReviewed ? new Date().toISOString() : null,
     })
     .eq('id', feedbackId)
-    .select('id')
+    .select('id, athlete_id, athlete_routine_id, week, day, exercise_id')
 
   if (error) return { error: error.message }
   if (!data?.length) return { error: 'Observación no encontrada o sin permisos' }
+
+  // La respuesta le llega al alumno como mensaje; si no cambió el texto no vuelve a marcarse como nueva
+  const fb = data[0]
+  if (!reply) {
+    await supabase.from('coach_messages').delete().eq('feedback_id', feedbackId)
+  } else if (reply !== previous?.coach_reply) {
+    const now = new Date().toISOString()
+    const { error: msgError } = await supabase.from('coach_messages').upsert(
+      {
+        coach_id: user.id,
+        athlete_id: fb.athlete_id,
+        athlete_routine_id: fb.athlete_routine_id,
+        week: fb.week,
+        day: fb.day,
+        exercise_id: fb.exercise_id,
+        feedback_id: feedbackId,
+        body: reply,
+        updated_at: now,
+        read_at: null,
+      },
+      { onConflict: 'feedback_id' }
+    )
+    if (msgError) return { error: `Respuesta guardada, pero no se pudo avisar al alumno: ${msgError.message}` }
+  }
 
   if (markReviewed) {
     const admin = createAdminClient()
@@ -104,6 +134,54 @@ export async function markDayNotified(input: z.infer<typeof dayNotifiedSchema>) 
 
   revalidatePath('/coach/reviews', 'layout')
   revalidatePath('/coach', 'layout')
+  return { success: true }
+}
+
+// Devolución del coach para un día (day) o para toda la semana (day = null)
+const coachMessageSchema = z.object({
+  athleteId: z.string().uuid(),
+  athleteRoutineId: z.string().uuid(),
+  week: z.number().int().positive(),
+  day: z.number().int().min(1).max(7).nullable(),
+  body: z.string().trim().min(1, 'Escribí un mensaje').max(2000),
+})
+
+export async function sendCoachMessage(input: z.infer<typeof coachMessageSchema>) {
+  const validation = coachMessageSchema.safeParse(input)
+  if (!validation.success) return { error: validation.error.issues[0].message }
+  const { athleteId, athleteRoutineId, week, day, body } = validation.data
+
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return { error: 'No autenticado' }
+
+  const { error } = await supabase.from('coach_messages').insert({
+    coach_id: user.id,
+    athlete_id: athleteId,
+    athlete_routine_id: athleteRoutineId,
+    week,
+    day,
+    body,
+  })
+  if (error) return { error: error.message }
+
+  revalidatePath('/coach/reviews', 'layout')
+  return { success: true }
+}
+
+// RLS (coach_messages_coach_delete) limits this to the coach's own messages
+export async function deleteCoachMessage(messageId: string) {
+  if (!z.string().uuid().safeParse(messageId).success) return { error: 'ID inválido' }
+
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return { error: 'No autenticado' }
+
+  const { data, error } = await supabase.from('coach_messages').delete().eq('id', messageId).select('id')
+  if (error) return { error: error.message }
+  if (!data?.length) return { error: 'Mensaje no encontrado o sin permisos' }
+
+  revalidatePath('/coach/reviews', 'layout')
   return { success: true }
 }
 

@@ -5,7 +5,8 @@ import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Dumbbell, BarChart, History, LayoutDashboard, User, UserRound, Trophy } from 'lucide-react'
+import { Dumbbell, BarChart, Bell, History, LayoutDashboard, User, UserRound, Trophy } from 'lucide-react'
+import { NotificationsBell } from '@/components/athlete/notifications-bell'
 import { cn } from '@/lib/utils'
 import { SignOutItem } from '@/components/layout/sign-out-item'
 import { FabMenu } from '@/components/layout/fab-menu'
@@ -83,6 +84,12 @@ export default async function AthleteLayout({
     .eq('athlete_id', user.id)
     .maybeSingle()
   const needsProfile = !profileDetails
+
+  const { count: unreadMessages } = await supabase
+    .from('coach_messages')
+    .select('id', { count: 'exact', head: true })
+    .eq('athlete_id', user.id)
+    .is('read_at', null)
   const isExistingAthlete = !!profile.created_at && new Date(profile.created_at) < PROFILE_RENEWAL_CUTOFF
 
   const navigation = [
@@ -119,7 +126,8 @@ export default async function AthleteLayout({
                 ))}
               </nav>
             </div>
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-2">
+              <NotificationsBell key={unreadMessages ?? 0} unread={unreadMessages ?? 0} />
               <DropdownMenu>
                 <DropdownMenuTrigger render={<Button variant="ghost" className="relative h-8 w-8 rounded-full" />}>
                   <Avatar className="h-8 w-8">
@@ -155,6 +163,12 @@ export default async function AthleteLayout({
                     <Link href="/athlete/history" className="flex items-center gap-2">
                       <History className="h-4 w-4" />
                       Historial
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem>
+                    <Link href="/athlete/notifications" className="flex items-center gap-2">
+                      <Bell className="h-4 w-4" />
+                      Notificaciones
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem>
