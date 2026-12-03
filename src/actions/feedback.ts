@@ -78,6 +78,35 @@ export async function setSkippedDayReviewed(skippedDayId: string, reviewed: bool
   return { success: true }
 }
 
+// Marca como revisado todo lo pendiente de una sesión (observaciones + día no entrenado)
+const dayNotifiedSchema = z.object({
+  athleteRoutineId: z.string().uuid(),
+  week: z.number().int().positive(),
+  day: z.number().int().positive(),
+})
+
+export async function markDayNotified(input: z.infer<typeof dayNotifiedSchema>) {
+  const validation = dayNotifiedSchema.safeParse(input)
+  if (!validation.success) return { error: validation.error.issues[0].message }
+  const { athleteRoutineId, week, day } = validation.data
+
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return { error: 'No autenticado' }
+
+  const reviewedAt = new Date().toISOString()
+  const [feedback, skipped] = await Promise.all([
+    supabase.from('exercise_feedback').update({ reviewed_at: reviewedAt }).eq('athlete_routine_id', athleteRoutineId).eq('week', week).eq('day', day).is('reviewed_at', null),
+    supabase.from('skipped_days').update({ reviewed_at: reviewedAt }).eq('athlete_routine_id', athleteRoutineId).eq('week', week).eq('day', day).is('reviewed_at', null),
+  ])
+  if (feedback.error) return { error: feedback.error.message }
+  if (skipped.error) return { error: skipped.error.message }
+
+  revalidatePath('/coach/reviews', 'layout')
+  revalidatePath('/coach', 'layout')
+  return { success: true }
+}
+
 // Coach frees storage by deleting media already reviewed
 export async function deleteFeedbackMedia(mediaId: string) {
   if (!z.string().uuid().safeParse(mediaId).success) return { error: 'ID inválido' }

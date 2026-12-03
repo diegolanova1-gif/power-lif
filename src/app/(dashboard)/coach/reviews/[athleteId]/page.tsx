@@ -4,6 +4,7 @@ import { AlertTriangle, ArrowLeft, CheckCircle2, Circle, MessageSquare } from 'l
 import { createClient } from '@/lib/supabase/server'
 import { ReviewCard, type ReviewItem } from '@/components/coach/review-card'
 import { SkippedDayCard, type SkippedDayItem } from '@/components/coach/skipped-day-card'
+import { MarkNotifiedButton } from '@/components/coach/mark-notified-button'
 import { MEDIA_BUCKET, SIGNED_URL_TTL_SECONDS, signedUrlMap, type MediaType } from '@/lib/media'
 import { exerciseCompliance, repsShortfall, sessionCompliance, type ComplianceStatus } from '@/lib/calculations/compliance'
 import { weekdayName, weekdayShort } from '@/lib/weekdays'
@@ -380,9 +381,14 @@ export default async function AthleteReviewsPage({
                 <span className="font-normal text-muted-foreground"> (pautado {weekdayName(selected.day)})</span>
               )}
             </h2>
-            <Link href={base} scroll={false} className="text-sm text-primary hover:underline">
-              Cerrar
-            </Link>
+            <div className="flex shrink-0 items-center gap-3">
+              {assignment && (pendingByDay.get(`${selected.week}-${selected.day}`) ?? 0) > 0 && (
+                <MarkNotifiedButton athleteRoutineId={assignment.id} week={selected.week} day={selected.day} />
+              )}
+              <Link href={base} scroll={false} className="text-sm text-primary hover:underline">
+                Cerrar
+              </Link>
+            </div>
           </div>
           {sessionRows.length === 0 && extraIds.length === 0 ? (
             <div className="rounded-2xl bg-card px-6 py-8 text-center text-sm text-muted-foreground ring-1 ring-foreground/10">
