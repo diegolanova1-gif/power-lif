@@ -9,6 +9,7 @@ import { exerciseCompliance, repsShortfall, sessionCompliance, type ComplianceSt
 import { weekdayName, weekdayShort } from '@/lib/weekdays'
 import { cn } from '@/lib/utils'
 import { formatDuration, formatReps, scheduleForWeek, type RoutineStructure } from '@/lib/validations/routine'
+import { performedAt } from '@/lib/performed-at'
 
 const TABS = [
   { value: 'pending', label: 'Pendientes' },
@@ -93,7 +94,7 @@ export default async function AthleteReviewsPage({
     assignment
       ? supabase
           .from('sets_log')
-          .select('week, day, exercise_id, set_number, reps, duration_seconds, weight_kg, rpe, substituted_exercise_id, completed_at')
+          .select('week, day, exercise_id, set_number, reps, duration_seconds, weight_kg, rpe, substituted_exercise_id, completed_at, performed_on')
           .eq('athlete_routine_id', assignment.id)
           .order('set_number', { ascending: true })
       : Promise.resolve({ data: [] }),
@@ -213,8 +214,9 @@ export default async function AthleteReviewsPage({
   const firstSetAt = new Map<string, string>()
   for (const s of allSets ?? []) {
     const key = `${s.week}-${s.day}`
-    const at = s.completed_at as string
-    if (at && (!firstSetAt.has(key) || at < firstSetAt.get(key)!)) firstSetAt.set(key, at)
+    const at = performedAt(s as { performed_on: string | null; completed_at: string })
+    const prev = firstSetAt.get(key)
+    if (at && (!prev || new Date(at) < new Date(prev))) firstSetAt.set(key, at)
   }
   const realDay = (week: number, day: number) => {
     const at = firstSetAt.get(`${week}-${day}`)
@@ -227,11 +229,20 @@ export default async function AthleteReviewsPage({
     }
   }
   const lastLoggedKey = Math.max(0, ...(allSets ?? []).map(s => (s.week as number) * 10 + (s.day as number)))
+  // El puntero current_week de la rutina puede quedar atrasado si el alumno carga sesiones por adelantado:
+  // la semana en curso es la mayor entre el puntero y lo realmente registrado
+  const loggedWeek = Math.max(
+    0,
+    ...(allSets ?? []).map(s => s.week as number),
+    ...(skippedRows ?? []).map(s => s.week as number),
+    ...(pendingFeedback ?? []).map(f => f.week as number)
+  )
+  const currentWeek = Math.max(assignment?.current_week ?? 1, loggedWeek)
   const trainingDays = currentStructure ? [...currentStructure.schedule].map(d => d.day).sort((a, b) => a - b) : []
   const skippedKeys = new Set((skippedRows ?? []).map(s => `${s.week}-${s.day}`))
   const weeks =
     assignment && currentStructure
-      ? Array.from({ length: assignment.status === 'completed' ? currentStructure.weeks : Math.min(assignment.current_week, currentStructure.weeks) }, (_, i) => i + 1)
+      ? Array.from({ length: assignment.status === 'completed' ? Math.max(currentStructure.weeks, loggedWeek) : currentWeek }, (_, i) => i + 1)
           .map(week => {
             const days = scheduleForWeek(currentStructure, week).map(d => d.day).sort((a, b) => a - b)
             const list = (days.length ? days : trainingDays)
@@ -244,13 +255,13 @@ export default async function AthleteReviewsPage({
                   skipped,
                   shortfall: dayShortfall(week, day),
                   real: realDay(week, day),
-                  missed: status === 'none' && !skipped && (week * 10 + day < lastLoggedKey || week < (assignment.current_week ?? 1)),
+                  missed: status === 'none' && !skipped && (week * 10 + day < lastLoggedKey || week < currentWeek),
                 }
               })
               .sort((a, b) => (a.real?.time ?? Infinity) - (b.real?.time ?? Infinity) || a.day - b.day)
             return { week, days: list, complete: list.length > 0 && list.every(d => d.status === 'done') }
           })
-          .filter(w => w.week === assignment.current_week || w.days.some(d => d.status !== 'none' || d.skipped))
+          .filter(w => w.week === currentWeek || w.days.some(d => d.status !== 'none' || d.skipped))
           .reverse()
       : []
 
@@ -311,7 +322,7 @@ export default async function AthleteReviewsPage({
               <div key={w.week} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
                 <div className="w-28 shrink-0">
                   <p className="text-sm font-medium text-foreground">Semana {w.week}</p>
-                  {w.week === assignment?.current_week && assignment.status !== 'completed' && (
+                  {w.week === currentWeek && assignment?.status !== 'completed' && (
                     <p className="text-xs text-primary">En curso</p>
                   )}
                 </div>

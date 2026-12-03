@@ -1,6 +1,7 @@
 import type { Prescription, LoggedSet } from '@/components/athlete/exercise-log-card'
 import { scheduleForWeek, type RoutineStructure, type RoutineGroup } from '@/lib/validations/routine'
 import { nextDayIndex } from '@/lib/next-day'
+import { performedAt } from '@/lib/performed-at'
 
 export interface DayData {
   week: number
@@ -47,7 +48,7 @@ export async function loadWorkout(supabase: { auth: any; from: any }): Promise<W
     supabase.from('exercises').select('id, name, video_url').in('id', exerciseIds),
     supabase
       .from('sets_log')
-      .select('week, day, exercise_id, set_number, reps, duration_seconds, weight_kg, rpe, completed_at, extra_type, substituted_exercise_id')
+      .select('week, day, exercise_id, set_number, reps, duration_seconds, weight_kg, rpe, completed_at, performed_on, extra_type, substituted_exercise_id')
       .eq('athlete_routine_id', routine.id),
     supabase
       .from('sets_log')
@@ -124,8 +125,8 @@ export async function loadWorkout(supabase: { auth: any; from: any }): Promise<W
   for (const s of sets ?? []) {
     if (s.extra_type === 'freeform') continue
     const key = `${s.week}-${s.day}`
-    const completed = s.completed_at as string
-    if (!realDateByDay[key] || completed < realDateByDay[key]) realDateByDay[key] = completed
+    const completed = performedAt(s)
+    if (!realDateByDay[key] || new Date(completed) < new Date(realDateByDay[key])) realDateByDay[key] = completed
   }
 
   const lastWeight: Record<string, number> = {}

@@ -49,7 +49,7 @@ interface ExerciseLogCardProps {
   lastWeight: number | null
   /** Last reps this athlete did on this exercise */
   lastReps?: number | null
-  session: { athleteId: string; athleteRoutineId: string; week: number; day: number }
+  session: { athleteId: string; athleteRoutineId: string; week: number; day: number; performedOn?: string }
   /** Set when this card is logging a "día extra" session rather than the
    * athlete's actual current day — tags the rows so the streak/order rules
    * treat them differently. Undefined = normal session (the common case). */
@@ -164,6 +164,7 @@ export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, las
             ...key,
             athlete_id: session.athleteId,
             extra_type: extraType ?? null,
+            ...(session.performedOn ? { performed_on: session.performedOn } : {}),
             set_number: s.set_number,
             reps: s.reps,
             duration_seconds: s.duration_seconds ?? null,

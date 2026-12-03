@@ -182,6 +182,7 @@ export interface Database {
           rpe: number | null
           rir: number | null
           completed_at: string
+          performed_on: string | null
           notes: string | null
         }
         Insert: {
@@ -197,6 +198,7 @@ export interface Database {
           rpe?: number | null
           rir?: number | null
           completed_at?: string
+          performed_on?: string | null
           notes?: string | null
         }
         Update: {

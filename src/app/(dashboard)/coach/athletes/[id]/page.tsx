@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils'
 import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
 import { makeDateResolver, isToday as isTodayDate } from '@/lib/schedule-dates'
+import { performedAt } from '@/lib/performed-at'
 import { getStreakAndAchievements } from '@/lib/server/achievements'
 import { StreakAchievements } from '@/components/athlete/streak-achievements'
 import { AthleteActions } from '@/components/coach/athlete-actions'
@@ -102,7 +103,7 @@ export default async function AthleteFollowUpPage({
   const [{ data: sets }, { data: feedback }] = await Promise.all([
     supabase
       .from('sets_log')
-      .select('week, day, exercise_id, set_number, reps, duration_seconds, weight_kg, rpe, completed_at, substituted_exercise_id')
+      .select('week, day, exercise_id, set_number, reps, duration_seconds, weight_kg, rpe, completed_at, performed_on, substituted_exercise_id')
       .eq('athlete_routine_id', assignment.id),
     supabase
       .from('exercise_feedback')
@@ -119,7 +120,7 @@ export default async function AthleteFollowUpPage({
   for (const s of sets ?? []) {
     const key = `${s.week}-${s.day}`
     const existing = realDateByDay.get(key)
-    const completed = new Date(s.completed_at)
+    const completed = new Date(performedAt(s))
     if (!existing || completed < existing) realDateByDay.set(key, completed)
   }
   const dateFor = makeDateResolver({
