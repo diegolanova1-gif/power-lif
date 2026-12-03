@@ -126,10 +126,10 @@ export default async function AthleteLayout({
                 ))}
               </nav>
             </div>
-            <div className="order-2 md:ml-auto md:mr-2">
+            <div className="order-2 md:ml-auto">
               <NotificationsBell key={unreadMessages ?? 0} unread={unreadMessages ?? 0} />
             </div>
-            <div className="order-first md:order-last">
+            <div className="order-first md:mr-4">
               <DropdownMenu>
                 <DropdownMenuTrigger render={<Button variant="ghost" className="relative h-8 w-8 rounded-full" />}>
                   <Avatar className="h-8 w-8">

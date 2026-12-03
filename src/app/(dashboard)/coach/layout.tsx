@@ -101,7 +101,7 @@ export default async function DashboardLayout({
                 ))}
               </nav>
             </div>
-            <div className="order-2 md:ml-auto md:mr-2">
+            <div className="order-2 md:ml-auto">
               <Link
                 href="/coach/reviews"
                 className="relative flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
@@ -115,7 +115,7 @@ export default async function DashboardLayout({
                 )}
               </Link>
             </div>
-            <div className="order-first md:order-last">
+            <div className="order-first md:mr-4">
               <DropdownMenu>
                 <DropdownMenuTrigger render={<Button variant="ghost" className="relative h-8 w-8 rounded-full" />}>
                   <Avatar className="h-8 w-8">
