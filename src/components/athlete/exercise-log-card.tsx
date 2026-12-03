@@ -1,11 +1,12 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { Check, CheckCircle2, Loader2, Pencil, Plus, Repeat, RotateCcw, Video, X } from 'lucide-react'
+import { Ban, Check, CheckCircle2, Loader2, Pencil, Plus, Repeat, RotateCcw, Video, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import { createClient } from '@/lib/supabase/client'
 import { createExercise } from '@/actions/exercises'
 import { formatDuration } from '@/lib/validations/routine'
@@ -79,6 +80,34 @@ export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, las
   const [saving, setSaving] = useState(false)
   const [substituting, setSubstituting] = useState(false)
   const [substituteName, setSubstituteName] = useState('')
+  const [skippedNote, setSkippedNote] = useState<string | null>(null)
+  const [skipping, setSkipping] = useState(false)
+  const [skipText, setSkipText] = useState('')
+
+  const feedbackKey = {
+    athlete_routine_id: session.athleteRoutineId,
+    exercise_id: p.exercise_id,
+    week: session.week,
+    day: session.day,
+  }
+
+  useEffect(() => {
+    if (extraType) return
+    let cancelled = false
+    supabase
+      .from('exercise_feedback')
+      .select('note')
+      .match(feedbackKey)
+      .eq('reason', 'not_done')
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!cancelled) setSkippedNote(data ? (data.note ?? '') : null)
+      })
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session.athleteRoutineId, p.exercise_id, session.week, session.day])
 
   // Weight the coach asked for, in kg
   const coachKg =
@@ -184,6 +213,10 @@ export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, las
         .gt('set_number', sets.length)
       if (deleteError) throw deleteError
 
+      if (sets.length && skippedNote !== null) {
+        await supabase.from('exercise_feedback').delete().match(key).eq('reason', 'not_done')
+        setSkippedNote(null)
+      }
       if (sets.length) await flagRepsShortfall(sets, key).catch(err => console.error('Error flagging reps shortfall:', err))
 
       onSaved(sets)
@@ -252,6 +285,39 @@ export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, las
 
   async function undo() {
     if (await persist([], { intentionalClear: true })) toast.success('Deshecho')
+  }
+
+  async function saveSkipped() {
+    const text = skipText.trim()
+    if (text.length < 2) {
+      toast.error('Contale a tu coach por qué no lo hiciste')
+      return
+    }
+    setSaving(true)
+    const { error } = await supabase.from('exercise_feedback').upsert(
+      { athlete_id: session.athleteId, ...feedbackKey, reason: 'not_done', note: text, reviewed_at: null },
+      { onConflict: 'athlete_routine_id,exercise_id,week,day' }
+    )
+    setSaving(false)
+    if (error) {
+      toast.error(`No se pudo enviar: ${error.message}`)
+      return
+    }
+    setSkippedNote(text)
+    setSkipping(false)
+    toast.success('Enviado a tu coach')
+  }
+
+  async function undoSkipped() {
+    setSaving(true)
+    const { error } = await supabase.from('exercise_feedback').delete().match(feedbackKey).eq('reason', 'not_done')
+    setSaving(false)
+    if (error) {
+      toast.error(`No se pudo deshacer: ${error.message}`)
+      return
+    }
+    setSkippedNote(null)
+    setSkipText('')
   }
 
   const updateRow = (i: number, patch: Partial<Row>) => setRows(prev => prev.map((r, j) => (j === i ? { ...r, ...patch } : r)))
@@ -440,11 +506,58 @@ export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, las
               </Button>
             </div>
           </div>
+        ) : skippedNote !== null ? (
+          <div className="space-y-2 rounded-lg border border-warning/50 bg-warning/10 p-3">
+            <p className="flex items-center gap-2 text-sm font-medium text-foreground">
+              <Ban className="h-4 w-4" />
+              No lo hiciste
+            </p>
+            {skippedNote && <p className="whitespace-pre-wrap text-sm text-muted-foreground">{skippedNote}</p>}
+            <div className="flex gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={openEditor} disabled={saving}>
+                <Pencil className="mr-1 h-4 w-4" />
+                Sí lo hice, registrar
+              </Button>
+              <Button type="button" variant="ghost" size="sm" className="text-muted-foreground" onClick={undoSkipped} disabled={saving}>
+                <RotateCcw className="mr-1 h-4 w-4" />
+                Deshacer
+              </Button>
+            </div>
+          </div>
+        ) : skipping ? (
+          <div className="space-y-2">
+            <Label className="text-sm text-muted-foreground">¿Por qué no hiciste este ejercicio?</Label>
+            <Textarea
+              value={skipText}
+              onChange={e => setSkipText(e.target.value)}
+              placeholder="Dolor, no había equipo, falta de tiempo..."
+              rows={3}
+              maxLength={2000}
+              autoFocus
+            />
+            <div className="flex gap-2">
+              <Button type="button" onClick={saveSkipped} disabled={saving}>
+                {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-4 w-4" />}
+                Enviar a mi coach
+              </Button>
+              <Button type="button" variant="ghost" onClick={() => setSkipping(false)} disabled={saving}>
+                Cancelar
+              </Button>
+            </div>
+          </div>
         ) : (
-          <Button type="button" size="lg" className="h-12 w-full text-base sm:w-auto" onClick={openEditor} disabled={saving}>
-            <Pencil className="mr-2 h-4 w-4" />
-            Registrar series / cambié algo
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" size="lg" className="h-12 flex-1 text-base sm:flex-none" onClick={openEditor} disabled={saving}>
+              <Pencil className="mr-2 h-4 w-4" />
+              Registrar series / cambié algo
+            </Button>
+            {!extraType && (
+              <Button type="button" size="lg" variant="outline" className="h-12 flex-1 text-base sm:flex-none" onClick={() => setSkipping(true)} disabled={saving}>
+                <Ban className="mr-2 h-4 w-4" />
+                No lo hice
+              </Button>
+            )}
+          </div>
         )}
 
         {children}
