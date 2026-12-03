@@ -85,17 +85,8 @@ export const createRoutineSchema = z.object({
 
 export const updateRoutineSchema = createRoutineSchema.partial()
 
-export const assignRoutineSchema = z.object({
-  athlete_id: z.string().uuid('ID de atleta inválido'),
-  routine_id: z.string().uuid('ID de rutina inválido'),
-  started_at: z.string().date().optional(),
-  current_week: z.number().int().min(1).default(1),
-  current_day: z.number().int().min(1).max(7).default(1),
-})
-
 export type CreateRoutineInput = z.infer<typeof createRoutineSchema>
 export type UpdateRoutineInput = z.infer<typeof updateRoutineSchema>
-export type AssignRoutineInput = z.infer<typeof assignRoutineSchema>
 export type RoutineStructure = z.infer<typeof routineStructureSchema>
 
 export const ROUTINE_GOALS: Record<NonNullable<RoutineStructure['goal']>, string> = {

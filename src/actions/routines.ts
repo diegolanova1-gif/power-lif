@@ -25,8 +25,7 @@ async function activateRoutine(
   supabase: SupabaseServer,
   athleteId: string,
   routineId: string,
-  structure: RoutineStructure,
-  startedAt?: string
+  structure: RoutineStructure
 ) {
   const result = await supabase
     .from('athlete_routines')
@@ -34,7 +33,7 @@ async function activateRoutine(
       athlete_id: athleteId,
       routine_id: routineId,
       structure,
-      started_at: startedAt || new Date().toISOString().split('T')[0],
+      started_at: new Date().toISOString().split('T')[0],
       current_week: 1,
       current_day: Math.min(...structure.schedule.map(d => d.day)),
       status: 'active',
@@ -52,31 +51,6 @@ async function activateRoutine(
     .neq('id', result.data.id)
 
   return result
-}
-
-// A template assigned directly (without copying) could end up referenced by
-// two athletes' athlete_routines at once; editing it for one would silently
-// change it for the other. Copy whenever it's already claimed by someone else.
-async function copyRoutineForAthlete(
-  supabase: SupabaseServer,
-  coachId: string,
-  athleteId: string,
-  routine: { name: string; description: string | null; structure: unknown }
-) {
-  const { data: profile } = await supabase.from('profiles').select('full_name').eq('id', athleteId).maybeSingle()
-  const { data: copy, error } = await supabase
-    .from('routines')
-    .insert({
-      coach_id: coachId,
-      name: `${routine.name} · ${profile?.full_name || 'Alumno'}`.slice(0, 100),
-      description: routine.description,
-      structure: routine.structure,
-      is_template: false,
-    })
-    .select('id')
-    .single()
-  if (error) throw error
-  return copy.id as string
 }
 
 export async function createRoutine(formData: FormData) {
@@ -263,54 +237,51 @@ export async function deleteRoutine(routineId: string) {
   }
 }
 
-export async function assignRoutine(formData: FormData) {
+// Reactivates a paused program where the athlete left it and pauses the current one.
+export async function resumeAthleteRoutine(athleteRoutineId: string) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-
   if (!user) return { error: 'No autenticado' }
 
-  const athleteId = formData.get('athlete_id') as string
-  const routineId = formData.get('routine_id') as string
-  const startedAt = formData.get('started_at') as string
+  const { data: row } = await supabase
+    .from('athlete_routines')
+    .select('id, athlete_id, status, current_week, current_day, routine:routines(structure, coach_id)')
+    .eq('id', athleteRoutineId)
+    .maybeSingle()
+  const routine = row?.routine as unknown as { structure: RoutineStructure; coach_id: string } | null
+  if (!row || !routine || routine.coach_id !== user.id || !(await isCoachOf(supabase, user.id, row.athlete_id))) {
+    return { error: 'Rutina no encontrada o sin permisos' }
+  }
+  if (row.status !== 'paused') return { error: 'La rutina no está pausada' }
 
-  if (!athleteId || !routineId) {
-    return { error: 'Atleta y rutina son requeridos' }
+  // The routine may have been edited while paused: use its latest structure and keep the position valid
+  const structure = routine.structure
+  const totalWeeks = structure.weeks || 1
+  const trainingDays = structure.schedule.map(d => d.day).sort((a, b) => a - b)
+  let week = Math.min(row.current_week, totalWeeks)
+  let day = row.current_day
+  if (!trainingDays.includes(day)) {
+    const next = trainingDays.find(d => d > day)
+    if (next !== undefined) day = next
+    else if (week < totalWeeks) { week += 1; day = trainingDays[0] }
+    else day = trainingDays[trainingDays.length - 1]
   }
 
-  const [{ data: routine }, linked] = await Promise.all([
-    supabase.from('routines').select('id, name, description, structure, is_template').eq('id', routineId).eq('coach_id', user.id).maybeSingle(),
-    isCoachOf(supabase, user.id, athleteId),
-  ])
+  const { error } = await supabase
+    .from('athlete_routines')
+    .update({ status: 'active', structure, current_week: week, current_day: day })
+    .eq('id', row.id)
+  if (error) return { error: error.message }
 
-  if (!routine) return { error: 'Rutina no encontrada o sin permisos' }
-  if (!linked) return { error: 'Alumno no encontrado o sin permisos' }
+  await supabase
+    .from('athlete_routines')
+    .update({ status: 'paused' })
+    .eq('athlete_id', row.athlete_id)
+    .eq('status', 'active')
+    .neq('id', row.id)
 
-  try {
-    // Templates are copied so the athlete gets their own editable routine
-    let assignedId = routine.id
-    if (routine.is_template) {
-      assignedId = await copyRoutineForAthlete(supabase, user.id, athleteId, routine)
-    } else {
-      const { data: claimedByOther } = await supabase
-        .from('athlete_routines')
-        .select('athlete_id')
-        .eq('routine_id', routine.id)
-        .neq('athlete_id', athleteId)
-        .limit(1)
-      if (claimedByOther && claimedByOther.length > 0) {
-        assignedId = await copyRoutineForAthlete(supabase, user.id, athleteId, routine)
-      }
-    }
-
-    const { data, error } = await activateRoutine(supabase, athleteId, assignedId, routine.structure as RoutineStructure, startedAt)
-    if (error) throw error
-
-    revalidatePath('/coach/routines')
-
-    revalidatePath('/coach/athletes')
-    revalidatePath(`/coach/athletes/${athleteId}`)
-    return { success: true, athleteRoutine: data }
-  } catch (error: any) {
-    return { error: error.message }
-  }
+  revalidatePath('/coach/athletes')
+  revalidatePath(`/coach/athletes/${row.athlete_id}`)
+  revalidatePath('/coach/routines')
+  return { success: true }
 }

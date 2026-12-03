@@ -18,6 +18,7 @@ import { performedAt } from '@/lib/performed-at'
 import { getStreakAndAchievements } from '@/lib/server/achievements'
 import { StreakAchievements } from '@/components/athlete/streak-achievements'
 import { AthleteActions } from '@/components/coach/athlete-actions'
+import { PausedRoutines, type PausedRoutine } from '@/components/coach/paused-routines'
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
@@ -64,6 +65,21 @@ export default async function AthleteFollowUpPage({
     .limit(1)
     .maybeSingle()
 
+  const { data: pausedRows } = await supabase
+    .from('athlete_routines')
+    .select('id, current_week, current_day, routine:routines(name)')
+    .eq('athlete_id', id)
+    .eq('status', 'paused')
+    .order('assigned_at', { ascending: false })
+  const paused: PausedRoutine[] = (pausedRows ?? [])
+    .filter(r => r.id !== assignment?.id)
+    .map(r => ({
+      id: r.id,
+      name: (r.routine as unknown as { name: string } | null)?.name ?? 'Rutina',
+      week: r.current_week,
+      day: r.current_day,
+    }))
+
   const routineName = (assignment?.routine as unknown as { name: string } | null)?.name ?? null
   const structure = assignment?.structure as RoutineStructure | null
 
@@ -83,6 +99,7 @@ export default async function AthleteFollowUpPage({
         </div>
       </div>
       <AthleteActions athleteId={id} athleteName={athlete.full_name} routineId={assignment?.routine_id ?? null} />
+      <PausedRoutines routines={paused} />
     </div>
   )
 

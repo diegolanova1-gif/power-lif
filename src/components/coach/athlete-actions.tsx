@@ -4,7 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { BarChart, History, KeyRound, LayoutTemplate, Pencil, Plus, Trash2 } from 'lucide-react'
+import { BarChart, History, KeyRound, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { createClient } from '@/lib/supabase/client'
 import { ResetPasswordDialog } from '@/components/coach/reset-password-dialog'
@@ -60,10 +60,6 @@ export function AthleteActions({ athleteId, athleteName, routineId }: AthleteAct
           <Button size="sm" variant="outline" nativeButton={false} render={<Link href={`/coach/routines/new?athlete=${athleteId}`} />}>
             <Plus className="h-4 w-4" />
             Nueva rutina personalizada
-          </Button>
-          <Button size="sm" variant="outline" nativeButton={false} render={<Link href={`/coach/routines?assign=${athleteId}`} />}>
-            <LayoutTemplate className="h-4 w-4" />
-            Asignar una plantilla
           </Button>
         </div>
       </div>

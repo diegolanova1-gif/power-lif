@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import Link from 'next/link'
-import { History, Plus, UserPlus, Search, MoreHorizontal, Edit, Trash2, Dumbbell, LayoutTemplate, BarChart, KeyRound, ClipboardCheck, TriangleAlert } from 'lucide-react'
+import { History, Plus, UserPlus, Search, MoreHorizontal, Edit, Trash2, Dumbbell, BarChart, KeyRound, ClipboardCheck, TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import { CreateAthleteDialog } from '@/components/coach/create-athlete-dialog'
 import { ResetPasswordDialog } from '@/components/coach/reset-password-dialog'
@@ -187,10 +187,6 @@ export function AthletesList({ initialAthletes, plan, studentLimit }: AthletesLi
                       Editar su rutina
                     </DropdownMenuItem>
                   )}
-                  <DropdownMenuItem render={<Link href={`/coach/routines?assign=${athlete.id}`} />}>
-                    <LayoutTemplate className="mr-2 h-4 w-4" />
-                    Asignar una plantilla
-                  </DropdownMenuItem>
                   <DropdownMenuItem render={<Link href={`/coach/analytics?athlete=${athlete.id}`} />}>
                     <BarChart className="mr-2 h-4 w-4" />
                     Ver estadísticas
