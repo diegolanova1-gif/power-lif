@@ -1,8 +1,32 @@
-export type AlertType = 'streak_broken' | 'adherence_dropping' | 'one_rm_stalled'
+export type AlertType =
+  | 'streak_broken'
+  | 'adherence_dropping'
+  | 'one_rm_stalled'
+  | 'new_pr'
+  | 'streak_good'
+  | 'full_adherence'
+  | 'session_done'
+  | 'feedback_flag'
+
+export type NewsTone = 'positive' | 'negative'
+
+export const POSITIVE_TYPES: AlertType[] = ['new_pr', 'streak_good', 'full_adherence', 'session_done']
+
+export const toneOf = (type: AlertType): NewsTone => (POSITIVE_TYPES.includes(type) ? 'positive' : 'negative')
 
 export interface AthleteAlert {
   type: AlertType
   message: string
+  date?: string
+}
+
+export interface NewsItem {
+  id: string
+  athleteId: string
+  athleteName: string
+  type: AlertType
+  message: string
+  date: string
 }
 
 /** 3+ semanas reales con datos, cayendo dos semanas seguidas, y ya por debajo del 70%. */
@@ -31,4 +55,17 @@ export function detectOneRMStalled(points: { date: string; value: number }[], no
   const recentBest = Math.max(...recent.map(p => p.value))
   const olderBest = Math.max(...older.map(p => p.value))
   return recentBest <= olderBest
+}
+
+/** Marca nueva: en los últimos `days` superó la mejor estimación anterior a ese período. */
+export function detectNewPR(points: { date: string; value: number }[], now: Date = new Date(), days = 7): { value: number; date: string } | null {
+  const cutoff = new Date(now.getTime() - days * 24 * 60 * 60 * 1000)
+  const recent = points.filter(p => new Date(p.date) >= cutoff)
+  const older = points.filter(p => new Date(p.date) < cutoff)
+  if (!recent.length || !older.length) return null
+  const recentBest = Math.max(...recent.map(p => p.value))
+  const olderBest = Math.max(...older.map(p => p.value))
+  if (recentBest <= olderBest) return null
+  const best = recent.find(p => p.value === recentBest)!
+  return { value: recentBest, date: best.date }
 }

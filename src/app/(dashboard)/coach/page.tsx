@@ -2,15 +2,9 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
-import { Users, Plus, ChevronRight, AlertTriangle, Flame, TrendingDown } from 'lucide-react'
-import { getAthleteAlerts } from '@/lib/server/alerts'
-import type { AlertType } from '@/lib/calculations/alerts'
-
-const ALERT_ICON: Record<AlertType, typeof Flame> = {
-  streak_broken: Flame,
-  adherence_dropping: TrendingDown,
-  one_rm_stalled: AlertTriangle,
-}
+import { Users, Plus, ChevronRight } from 'lucide-react'
+import { getCoachNews } from '@/lib/server/alerts'
+import { NewsTicker } from '@/components/coach/news-ticker'
 
 export default async function CoachDashboard() {
   const cookieStore = await cookies()
@@ -38,12 +32,12 @@ export default async function CoachDashboard() {
   const athleteIds = (athletes ?? []).map((a: any) => a.athlete_id as string)
 
   const [
-    athleteAlerts,
+    news,
     { data: routines },
     { count: pendingReviews },
     { data: activeRoutines },
   ] = await Promise.all([
-    user ? getAthleteAlerts(supabase, user.id) : Promise.resolve([]),
+    user ? getCoachNews(supabase, user.id) : Promise.resolve([]),
     supabase.from('routines').select('id').eq('coach_id', coachId),
     athleteIds.length
       ? supabase
@@ -76,7 +70,7 @@ export default async function CoachDashboard() {
       <div className="flex items-end justify-between gap-4">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight text-foreground">Dashboard</h1>
-          <p className="mt-1 hidden text-sm text-muted-foreground sm:block">Lo que necesita tu atención hoy</p>
+          <p className="mt-1 hidden text-sm text-muted-foreground sm:block">Las novedades de tus alumnos</p>
         </div>
         <Link href="/coach/athletes">
           <Button size="sm" variant="outline">
@@ -86,39 +80,10 @@ export default async function CoachDashboard() {
         </Link>
       </div>
 
-      {athleteAlerts.length > 0 ? (
-        <section className="flex flex-col gap-2">
-          <h2 className="px-1 text-sm font-medium text-muted-foreground">Necesitan atención</h2>
-          <div className="divide-y divide-border overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
-            {athleteAlerts.map(({ athleteId, athleteName, alerts }) => (
-              <Link
-                key={athleteId}
-                href={`/coach/athletes/${athleteId}`}
-                className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/50"
-              >
-                <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:gap-4">
-                  <span className="shrink-0 font-medium text-foreground">{athleteName}</span>
-                  <div className="flex flex-wrap gap-x-4 gap-y-1">
-                    {alerts.map((alert, i) => {
-                      const Icon = ALERT_ICON[alert.type]
-                      return (
-                        <span key={i} className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                          <Icon className="h-3.5 w-3.5 shrink-0 text-warning-foreground" />
-                          {alert.message}
-                        </span>
-                      )
-                    })}
-                  </div>
-                </div>
-                <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" />
-              </Link>
-            ))}
-          </div>
-        </section>
+      {news.length > 0 ? (
+        <NewsTicker items={news} />
       ) : (
-        hasAthletes && (
-          <p className="px-1 text-sm text-muted-foreground">Ningún alumno necesita atención hoy.</p>
-        )
+        hasAthletes && <p className="px-1 text-sm text-muted-foreground">Sin noticias por ahora.</p>
       )}
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
