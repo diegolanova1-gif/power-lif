@@ -92,6 +92,17 @@ export function FabMenu({ items }: { items: FabMenuItem[] }) {
   const swX = Math.cos(swRad) * radius
   const swY = -Math.sin(swRad) * radius
 
+  // Label sits outward from the arc, staggered so neighbours never overlap.
+  const labelStyle = (deg: number, i: number) => {
+    const rad = (deg * Math.PI) / 180
+    const ux = Math.cos(rad)
+    const uy = -Math.sin(rad)
+    const d = 38 + Math.abs(ux) * 18 + (i % 2) * 16
+    return { transform: `translate(-50%, -50%) translate(${ux * d}px, ${uy * d}px)` }
+  }
+  const labelClass =
+    'pointer-events-none absolute left-1/2 top-1/2 whitespace-nowrap rounded-md bg-card px-1.5 py-0.5 text-[10px] font-medium leading-none text-foreground shadow-sm ring-1 ring-foreground/10'
+
   return (
     <div
       ref={containerRef}
@@ -134,6 +145,7 @@ export function FabMenu({ items }: { items: FabMenuItem[] }) {
               title={item.name}
             >
               {item.icon}
+              <span className={labelClass} style={labelStyle(deg, i)}>{item.name}</span>
               {!!item.badge && (
                 <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-mono text-[10px] font-semibold tabular-nums text-primary-foreground">
                   {item.badge}
@@ -159,6 +171,7 @@ export function FabMenu({ items }: { items: FabMenuItem[] }) {
           title="Cronómetro"
         >
           <Timer className="h-5 w-5" />
+          <span className={labelClass} style={labelStyle(swDeg, items.length)}>Cronómetro</span>
         </button>
 
         <button
