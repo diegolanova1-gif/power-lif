@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import Link from 'next/link'
-import { History, Plus, UserPlus, Search, MoreHorizontal, Edit, Trash2, Dumbbell, BarChart, KeyRound, ClipboardCheck, TriangleAlert } from 'lucide-react'
+import { History, Plus, UserPlus, Search, MoreHorizontal, Edit, Trash2, Dumbbell, BarChart, KeyRound, ClipboardCheck, MessageSquare, TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import { CreateAthleteDialog } from '@/components/coach/create-athlete-dialog'
 import { ResetPasswordDialog } from '@/components/coach/reset-password-dialog'
@@ -22,6 +22,7 @@ export interface AthleteRow {
   current_routine: string | null
   current_routine_id: string | null
   last_session: string | null
+  pending_reviews: number
 }
 
 interface AthletesListProps {
@@ -169,17 +170,14 @@ export function AthletesList({ initialAthletes, plan, studentLimit }: AthletesLi
                   <MoreHorizontal className="h-4 w-4" />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-56">
-                  <DropdownMenuItem render={<Link href={`/coach/athletes/${athlete.id}`} />}>
-                    <ClipboardCheck className="mr-2 h-4 w-4" />
-                    Ver seguimiento
-                  </DropdownMenuItem>
-                  <DropdownMenuItem render={<Link href={`/coach/athletes/${athlete.id}#historial`} />}>
-                    <History className="mr-2 h-4 w-4" />
-                    Ver historial
-                  </DropdownMenuItem>
-                  <DropdownMenuItem render={<Link href={`/coach/routines/new?athlete=${athlete.id}`} />}>
-                    <Plus className="mr-2 h-4 w-4" />
-                    Nueva rutina personalizada
+                  <DropdownMenuItem render={<Link href={`/coach/reviews/${athlete.id}`} />}>
+                    <MessageSquare className="mr-2 h-4 w-4" />
+                    Revisiones
+                    {athlete.pending_reviews > 0 && (
+                      <span className="ml-auto rounded-full bg-primary px-1.5 text-xs font-medium tabular-nums text-primary-foreground">
+                        {athlete.pending_reviews}
+                      </span>
+                    )}
                   </DropdownMenuItem>
                   {athlete.current_routine_id && (
                     <DropdownMenuItem render={<Link href={`/coach/routines/${athlete.current_routine_id}/edit`} />}>
@@ -187,9 +185,21 @@ export function AthletesList({ initialAthletes, plan, studentLimit }: AthletesLi
                       Editar su rutina
                     </DropdownMenuItem>
                   )}
+                  <DropdownMenuItem render={<Link href={`/coach/athletes/${athlete.id}#historial`} />}>
+                    <History className="mr-2 h-4 w-4" />
+                    Ver historial
+                  </DropdownMenuItem>
+                  <DropdownMenuItem render={<Link href={`/coach/athletes/${athlete.id}`} />}>
+                    <ClipboardCheck className="mr-2 h-4 w-4" />
+                    Ver seguimiento
+                  </DropdownMenuItem>
                   <DropdownMenuItem render={<Link href={`/coach/analytics?athlete=${athlete.id}`} />}>
                     <BarChart className="mr-2 h-4 w-4" />
                     Ver estadísticas
+                  </DropdownMenuItem>
+                  <DropdownMenuItem render={<Link href={`/coach/routines/new?athlete=${athlete.id}`} />}>
+                    <Plus className="mr-2 h-4 w-4" />
+                    Nueva rutina personalizada
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => setResetFor(athlete)}>
                     <KeyRound className="mr-2 h-4 w-4" />

@@ -33,7 +33,7 @@ export default async function AthletesPage() {
 
   const athleteIds = coachAthletes?.map((d: any) => d.profiles?.id).filter(Boolean) || []
 
-  const [{ data: routines }, { data: sessions }] = athleteIds.length > 0
+  const [{ data: routines }, { data: sessions }, { data: pendingFeedback }, { data: pendingSkipped }] = athleteIds.length > 0
     ? await Promise.all([
         supabase
           .from('athlete_routines')
@@ -46,8 +46,15 @@ export default async function AthletesPage() {
           .in('athlete_id', athleteIds)
           .order('completed_at', { ascending: false })
           .limit(athleteIds.length * 10),
+        supabase.from('exercise_feedback').select('athlete_id').in('athlete_id', athleteIds).is('reviewed_at', null),
+        supabase.from('skipped_days').select('athlete_id').in('athlete_id', athleteIds).is('reviewed_at', null),
       ])
-    : [{ data: [] as any[] }, { data: [] as any[] }]
+    : [{ data: [] as any[] }, { data: [] as any[] }, { data: [] as any[] }, { data: [] as any[] }]
+
+  const pendingByAthlete = new Map<string, number>()
+  ;[...(pendingFeedback || []), ...(pendingSkipped || [])].forEach((r: any) => {
+    pendingByAthlete.set(r.athlete_id, (pendingByAthlete.get(r.athlete_id) ?? 0) + 1)
+  })
 
   const lastSessions = new Map<string, string>()
   ;(sessions || []).forEach((s: any) => {
@@ -65,6 +72,7 @@ export default async function AthletesPage() {
     current_routine: (routines || []).find((r: any) => r.athlete_id === item.profiles?.id)?.routines?.name || null,
     current_routine_id: (routines || []).find((r: any) => r.athlete_id === item.profiles?.id)?.routine_id || null,
     last_session: lastSessions.get(item.profiles?.id || '') || null,
+    pending_reviews: pendingByAthlete.get(item.profiles?.id || '') ?? 0,
   }))
 
   return (
