@@ -4,13 +4,13 @@ export type AlertType =
   | 'one_rm_stalled'
   | 'new_pr'
   | 'streak_good'
-  | 'full_adherence'
-  | 'session_done'
+  | 'day_complete'
+  | 'week_complete'
   | 'feedback_flag'
 
 export type NewsTone = 'positive' | 'negative'
 
-export const POSITIVE_TYPES: AlertType[] = ['new_pr', 'streak_good', 'full_adherence', 'session_done']
+export const POSITIVE_TYPES: AlertType[] = ['new_pr', 'streak_good', 'day_complete', 'week_complete']
 
 export const toneOf = (type: AlertType): NewsTone => (POSITIVE_TYPES.includes(type) ? 'positive' : 'negative')
 
@@ -18,6 +18,7 @@ export interface AthleteAlert {
   type: AlertType
   message: string
   date?: string
+  key?: string
 }
 
 export interface NewsItem {

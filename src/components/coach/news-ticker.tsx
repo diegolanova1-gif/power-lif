@@ -13,16 +13,16 @@ const NEWS_ICON: Record<AlertType, typeof Flame> = {
   one_rm_stalled: AlertTriangle,
   new_pr: Trophy,
   streak_good: Flame,
-  full_adherence: CheckCircle2,
-  session_done: Dumbbell,
+  day_complete: Dumbbell,
+  week_complete: CheckCircle2,
   feedback_flag: MessageSquareWarning,
 }
 
 const POSITIVE_TITLE: Partial<Record<AlertType, string>> = {
   new_pr: '¡Nueva marca personal!',
   streak_good: '¡Racha imparable!',
-  full_adherence: '¡Semana perfecta!',
-  session_done: '¡Sesión completada!',
+  day_complete: '¡Sesión completada!',
+  week_complete: '¡Semana completada!',
 }
 
 function timeAgo(iso: string) {

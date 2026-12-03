@@ -3,6 +3,7 @@ import { calculateStreak, calculateWeeklyAdherence, type StreakSetLog, type Athl
 import { detectAdherenceDrop, detectStreakBroken, detectOneRMStalled, detectNewPR, toneOf, type AthleteAlert, type NewsItem } from '@/lib/calculations/alerts'
 import { mondayOf } from '@/lib/schedule-dates'
 import { nextDayIndex, plannedDays } from '@/lib/next-day'
+import { weekdayName } from '@/lib/weekdays'
 import type { RoutineStructure } from '@/lib/validations/routine'
 
 type Supabase = ReturnType<typeof createServerClient>
@@ -46,13 +47,17 @@ export async function getAthleteAlerts(supabase: Supabase, coachId: string): Pro
       const structure = assigned?.structure as RoutineStructure | null
       if (!assigned || !structure) return { athleteId: athlete.id, athleteName: athlete.name, alerts: [] }
 
-      const [{ data: sets }, { data: estimates }, { data: skipped }] = await Promise.all([
+      const [{ data: sets }, { data: estimates }, { data: skipped }, { data: feedback }] = await Promise.all([
         supabase.from('sets_log').select('week, day, exercise_id, completed_at, extra_type').eq('athlete_routine_id', assigned.id),
         supabase
           .from('estimated_1rm')
           .select('estimated_1rm, calculated_at, exercises(category, is_competition_lift)')
           .eq('athlete_id', athlete.id),
         supabase.from('skipped_days').select('week, day').eq('athlete_routine_id', assigned.id),
+        supabase
+          .from('exercise_feedback')
+          .select('week, day, exercise_id, reason, created_at, exercises(name)')
+          .eq('athlete_routine_id', assigned.id),
       ])
 
       // Misma semana que ve el alumno: la calcula por lo registrado, no por current_week (puede quedar atrasado)
@@ -99,9 +104,66 @@ export async function getAthleteAlerts(supabase: Supabase, coachId: string): Pro
         alerts.push({ type: 'streak_good', message: `Racha de ${streakInfo.streak} días entrenando` })
       }
 
-      const lastClosed = weekly[weekly.length - 1]
-      if (lastClosed && lastClosed.adherence >= 100) {
-        alerts.push({ type: 'full_adherence', message: `Completó la semana ${lastClosed.week} al 100%` })
+      // Sesión/semana completada: todos los ejercicios del día registrados (o marcados "no lo hice").
+      // Quedarse corto de repes o no hacer un ejercicio no resta: solo se aclara en el texto.
+      const logged = new Map<string, string>()
+      for (const st of (sets ?? []).filter(x => x.extra_type !== 'freeform')) {
+        const k = `${st.week}-${st.day}-${st.exercise_id}`
+        const t = st.completed_at as string
+        if (!logged.has(k) || t > logged.get(k)!) logged.set(k, t)
+      }
+      const fb = new Map<string, { reason: string; at: string; name: string }>()
+      for (const f of feedback ?? []) {
+        const ex = f.exercises as unknown as { name: string } | null
+        fb.set(`${f.week}-${f.day}-${f.exercise_id}`, { reason: f.reason as string, at: f.created_at as string, name: ex?.name ?? 'un ejercicio' })
+      }
+      const dayState = (d: { week: number; day: number; exerciseIds: string[] }) => {
+        let date = ''
+        const notDone: string[] = []
+        const shortReps: string[] = []
+        let done = d.exerciseIds.length > 0
+        for (const id of d.exerciseIds) {
+          const k = `${d.week}-${d.day}-${id}`
+          const f = fb.get(k)
+          const at = logged.get(k) ?? (f?.reason === 'not_done' ? f.at : undefined)
+          if (!at) { done = false; continue }
+          if (at > date) date = at
+          if (f?.reason === 'not_done') notDone.push(f.name)
+          else if (f?.reason === 'reps_incomplete') shortReps.push(f.name)
+        }
+        return { done, date, notDone, shortReps }
+      }
+      const misses = (notDone: string[], shortReps: string[]) => {
+        const parts: string[] = []
+        if (notDone.length) parts.push(`no hizo ${notDone.join(', ')}`)
+        if (shortReps.length) parts.push(`no llegó a las repes en ${shortReps.join(', ')}`)
+        return parts.length ? ` (${parts.join('; ')})` : ''
+      }
+
+      const byWeek = new Map<number, typeof days>()
+      for (const d of days) byWeek.set(d.week, [...(byWeek.get(d.week) ?? []), d])
+      for (const [week, weekDays] of byWeek) {
+        const states = weekDays.map(dayState)
+        if (weekDays.length && states.every(x => x.done)) {
+          const date = states.reduce((m, x) => (x.date > m ? x.date : m), '')
+          alerts.push({
+            type: 'week_complete',
+            key: `week-${week}`,
+            date,
+            message: `Completó la semana ${week} entera${misses(states.flatMap(x => x.notDone), states.flatMap(x => x.shortReps))}`,
+          })
+          continue
+        }
+        weekDays.forEach((d, i) => {
+          const x = states[i]
+          if (!x.done) return
+          alerts.push({
+            type: 'day_complete',
+            key: `day-${week}-${d.day}`,
+            date: x.date,
+            message: `Completó la sesión del ${weekdayName(d.day).toLowerCase()} (semana ${week})${misses(x.notDone, x.shortReps)}`,
+          })
+        })
       }
 
       return { athleteId: athlete.id, athleteName: athlete.name, alerts }
@@ -140,42 +202,16 @@ export async function getCoachNews(supabase: Supabase, coachId: string): Promise
 
   for (const s of summaries) {
     s.alerts.forEach(a => {
-      news.push({ id: `${s.athleteId}-${a.type}-${a.message}`, athleteId: s.athleteId, athleteName: s.athleteName, type: a.type, message: a.message, date: a.date ?? nowIso, seen: false })
+      news.push({ id: `${s.athleteId}-${a.key ?? `${a.type}-${a.message}`}`, athleteId: s.athleteId, athleteName: s.athleteName, type: a.type, message: a.message, date: a.date ?? nowIso, seen: false })
     })
   }
 
   if (athleteIds.length) {
-    const [{ data: routines }, { data: feedback }] = await Promise.all([
-      supabase.from('athlete_routines').select('id, athlete_id').in('athlete_id', athleteIds),
-      supabase
-        .from('exercise_feedback')
-        .select('id, athlete_id, reason, note, created_at, exercises(name)')
-        .in('athlete_id', athleteIds)
-        .gte('created_at', since.toISOString()),
-    ])
-
-    const owner = new Map<string, string>((routines ?? []).map(r => [r.id as string, r.athlete_id as string] as [string, string]))
-    const { data: sets } = owner.size
-      ? await supabase
-          .from('sets_log')
-          .select('athlete_routine_id, completed_at')
-          .in('athlete_routine_id', [...owner.keys()])
-          .gte('completed_at', since.toISOString())
-      : { data: [] as { athlete_routine_id: string; completed_at: string }[] }
-
-    const days = new Map<string, { athleteId: string; date: string }>()
-    for (const row of (sets ?? []) as { athlete_routine_id: string; completed_at: string }[]) {
-      const athleteId = owner.get(row.athlete_routine_id)
-      if (!athleteId) continue
-      const day = new Date(row.completed_at).toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' })
-      const key = `${athleteId}-${day}`
-      const prev = days.get(key)
-      if (!prev || row.completed_at > prev.date) days.set(key, { athleteId, date: row.completed_at })
-    }
-    for (const [key, d] of days) {
-      const weekday = new Date(d.date).toLocaleDateString('es-AR', { weekday: 'long', timeZone: 'America/Argentina/Buenos_Aires' })
-      news.push({ id: `session-${key}`, athleteId: d.athleteId, athleteName: names.get(d.athleteId) ?? 'Alumno', type: 'session_done', message: `Entrenó el ${weekday}`, date: d.date, seen: false })
-    }
+    const { data: feedback } = await supabase
+      .from('exercise_feedback')
+      .select('id, athlete_id, reason, note, created_at, exercises(name)')
+      .in('athlete_id', athleteIds)
+      .gte('created_at', since.toISOString())
 
     for (const f of feedback ?? []) {
       const ex = f.exercises as unknown as { name: string } | null
