@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { CoachProfileForm, type CoachProfileData } from '@/components/coach/coach-profile-form'
 import { CoachAccountSection } from '@/components/coach/coach-account-section'
+import { ThemeSelector } from '@/components/athlete/theme-selector'
 
 const EMPTY: CoachProfileData = {
   phone: null,
@@ -45,6 +46,7 @@ export default async function CoachProfilePage() {
         </p>
       </div>
       <CoachAccountSection coachId={user.id} fullName={profile?.full_name ?? null} email={profile?.email ?? user.email ?? null} />
+      <ThemeSelector />
       <CoachProfileForm coachId={user.id} initial={initial} />
     </div>
   )
