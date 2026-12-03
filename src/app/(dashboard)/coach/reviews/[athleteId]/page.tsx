@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { AlertTriangle, ArrowLeft, CheckCircle2, Circle, MessageSquare } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, BarChart, CheckCircle2, Circle, MessageSquare, Pencil } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { createClient } from '@/lib/supabase/server'
 import { ReviewCard, type ReviewItem } from '@/components/coach/review-card'
 import { SkippedDayCard, type SkippedDayItem } from '@/components/coach/skipped-day-card'
@@ -72,7 +73,7 @@ export default async function AthleteReviewsPage({
   // Rutina vigente (o la última) para saber si terminó cada día y semana
   const { data: assignment } = await supabase
     .from('athlete_routines')
-    .select('id, structure, current_week, current_day, status')
+    .select('id, routine_id, structure, current_week, current_day, status')
     .eq('athlete_id', athleteId)
     .order('status', { ascending: true })
     .order('assigned_at', { ascending: false })
@@ -332,6 +333,19 @@ export default async function AthleteReviewsPage({
             {status === 'pending' ? (total > 0 ? `${total} por revisar` : 'Todo al día') : 'Lo que ya respondiste'}
           </p>
         </div>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        {assignment?.routine_id && (
+          <Button size="sm" variant="outline" nativeButton={false} render={<Link href={`/coach/routines/${assignment.routine_id}/edit`} />}>
+            <Pencil className="h-4 w-4" />
+            Editar su rutina
+          </Button>
+        )}
+        <Button size="sm" variant="outline" nativeButton={false} render={<Link href={`/coach/analytics?athlete=${athleteId}`} />}>
+          <BarChart className="h-4 w-4" />
+          Estadísticas
+        </Button>
       </div>
 
       {weeks.length > 0 && (
