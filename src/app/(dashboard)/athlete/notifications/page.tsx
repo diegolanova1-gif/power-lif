@@ -9,19 +9,22 @@ export default async function AthleteNotificationsPage() {
 
   const { data: rows } = await supabase
     .from('coach_messages')
-    .select('id, week, day, feedback_id, body, updated_at, read_at, exercise:exercises(name)')
+    .select('id, week, day, kind, feedback_id, body, updated_at, read_at, exercise:exercises(name)')
     .eq('athlete_id', user?.id ?? '')
     .order('updated_at', { ascending: false })
     .limit(100)
 
   const messages = (rows ?? []).map(m => {
     const exercise = m.exercise as unknown as { name: string } | null
-    const when = m.week
+    const isNewWeek = m.kind === 'new_week'
+    const when = isNewWeek
+      ? null
+      : m.week
       ? m.day ? `Semana ${m.week} · ${weekdayName(m.day as number)}` : `Semana ${m.week} completa`
       : null
     return {
       id: m.id as string,
-      title: m.feedback_id ? `Respuesta a tu nota${exercise ? ` en ${exercise.name}` : ''}` : m.day ? 'Devolución del día' : 'Devolución de la semana',
+      title: isNewWeek ? 'Nueva semana de rutina' : m.feedback_id ? `Respuesta a tu nota${exercise ? ` en ${exercise.name}` : ''}` : m.day ? 'Devolución del día' : 'Devolución de la semana',
       when,
       body: m.body as string,
       date: new Date(m.updated_at as string).toLocaleDateString('es-AR', { day: 'numeric', month: 'numeric', timeZone: 'America/Argentina/Buenos_Aires' }),

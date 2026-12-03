@@ -132,6 +132,10 @@ export async function updateRoutine(routineId: string, formData: FormData) {
   updates.updated_at = new Date().toISOString()
 
   try {
+    const { data: prev } = updates.structure
+      ? await supabase.from('routines').select('name, structure').eq('id', routineId).eq('coach_id', user.id).maybeSingle()
+      : { data: null }
+
     const { error } = await supabase
       .from('routines')
       .update(updates)
@@ -195,6 +199,35 @@ export async function updateRoutine(routineId: string, formData: FormData) {
         .update({ structure })
         .eq('routine_id', routineId)
         .eq('status', 'active')
+
+      // Semanas nuevas: avisar a los alumnos que tienen esta rutina activa
+      const prevWeeks = (prev?.structure as RoutineStructure | undefined)?.weeks || 1
+      if (prev && totalWeeks > prevWeeks) {
+        const { data: assigned } = await supabase
+          .from('athlete_routines')
+          .select('id, athlete_id')
+          .eq('routine_id', routineId)
+          .eq('status', 'active')
+        const routineName = (updates.name as string | undefined) || (prev.name as string)
+        const added = totalWeeks - prevWeeks
+        const body = added === 1
+          ? `Tu coach agregó la semana ${totalWeeks} a tu rutina "${routineName}".`
+          : `Tu coach agregó las semanas ${prevWeeks + 1} a ${totalWeeks} a tu rutina "${routineName}".`
+        if (assigned?.length) {
+          const { error: notifyError } = await supabase.from('coach_messages').insert(
+            assigned.map(a => ({
+              coach_id: user.id,
+              athlete_id: a.athlete_id,
+              athlete_routine_id: a.id,
+              week: prevWeeks + 1,
+              day: null,
+              kind: 'new_week',
+              body,
+            }))
+          )
+          if (notifyError) console.error('Error notificando semana nueva:', notifyError.message)
+        }
+      }
     }
 
     revalidatePath('/coach/routines')

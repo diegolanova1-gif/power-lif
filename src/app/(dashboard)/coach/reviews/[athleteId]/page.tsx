@@ -308,6 +308,7 @@ export default async function AthleteReviewsPage({
         .eq('athlete_routine_id', assignment.id)
         .eq('week', selected.week)
         .is('feedback_id', null)
+        .is('kind', null)
         .or(`day.eq.${selected.day},day.is.null`)
         .order('created_at', { ascending: true })
     : { data: [] }
