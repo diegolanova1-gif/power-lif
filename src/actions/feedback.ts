@@ -231,7 +231,7 @@ export async function updateFeedbackStatus(id: string, status: string) {
 }
 
 export async function submitUserFeedback(type: string, message: string) {
-  if (!FEEDBACK_TYPES.includes(type as any) || !message.trim()) {
+  if (!FEEDBACK_TYPES.includes(type as any) || !message.trim() || message.length > 2000) {
     return { error: 'Datos inválidos' }
   }
 

@@ -203,7 +203,14 @@ CREATE POLICY "athlete_routines_coach_update" ON athlete_routines
 
 -- Sets Log: Athlete logs own, coach manages their athletes'
 CREATE POLICY "sets_log_athlete_all" ON sets_log
-  FOR ALL USING (athlete_id = auth.uid());
+  FOR ALL USING (athlete_id = auth.uid())
+  WITH CHECK (
+    athlete_id = auth.uid()
+    AND (
+      athlete_routine_id IS NULL
+      OR athlete_routine_id IN (SELECT id FROM athlete_routines WHERE athlete_id = auth.uid())
+    )
+  );
 
 CREATE POLICY "sets_log_coach_all" ON sets_log
   FOR ALL USING (

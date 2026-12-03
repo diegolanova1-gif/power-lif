@@ -66,6 +66,7 @@ export function FeedbackDialog() {
             value={message}
             onChange={e => setMessage(e.target.value)}
             rows={4}
+            maxLength={2000}
           />
         </div>
         <DialogFooter>
