@@ -164,6 +164,11 @@ export function ReviewCard({ item, defaultOpen = false }: { item: ReviewItem; de
           )}
 
           <MediaGrid items={media} onDelete={removeMedia} deletingId={deletingId} />
+          {media.length > 0 && (
+            <p className="text-xs text-muted-foreground">
+              Al marcar revisado, estos archivos se borran para liberar espacio y no se recuperan.
+            </p>
+          )}
 
           <Textarea
             value={reply}

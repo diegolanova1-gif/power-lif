@@ -188,16 +188,40 @@ export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, las
       onNotDoneChange?.(false)
     }
     onSaved(sets)
-    void sync(sets, prevNote).catch(error => {
+    void sync(sets, prevNote).catch(async error => {
       console.error('Error saving sets:', error)
-      onSaved(prevSets)
-      if (sets.length && prevNote !== null) {
+      const actual = await loggedInDb(prevSets, sets)
+      onSaved(actual)
+      if (sets.length && prevNote !== null && !actual.length) {
         setSkippedNote(prevNote)
         onNotDoneChange?.(true)
       }
-      toast.error(`No se pudo guardar: ${(error as Error).message}`)
+      toast.error(`No se pudo guardar: ${(error as Error).message}`, {
+        duration: Infinity,
+        action: { label: 'Reintentar', onClick: () => persist(sets, { intentionalClear }) },
+      })
     })
     return true
+  }
+
+  // Si el guardado falló a mitad de camino, la UI muestra lo que quedó realmente en la base
+  async function loggedInDb(prevSets: LoggedSet[], sets: LoggedSet[]): Promise<LoggedSet[]> {
+    const { data, error } = await supabase
+      .from('sets_log')
+      .select('set_number, reps, duration_seconds, weight_kg, rpe, substituted_exercise_id')
+      .match(feedbackKey)
+      .order('set_number', { ascending: true })
+    if (error || !data) return prevSets
+    const names = new Map([...prevSets, ...sets].map(s => [s.substitutedExerciseId, s.substitutedExerciseName]))
+    return data.map(s => ({
+      set_number: s.set_number,
+      reps: s.reps,
+      duration_seconds: s.duration_seconds,
+      weight_kg: Number(s.weight_kg),
+      rpe: s.rpe,
+      substitutedExerciseId: s.substituted_exercise_id,
+      substitutedExerciseName: s.substituted_exercise_id ? (names.get(s.substituted_exercise_id) ?? null) : null,
+    }))
   }
 
   async function sync(sets: LoggedSet[], prevNote: string | null) {
@@ -207,36 +231,25 @@ export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, las
       week: session.week,
       day: session.day,
     }
-    if (sets.length) {
-      const { error } = await supabase.from('sets_log').upsert(
-        sets.map(s => ({
-          ...key,
-          athlete_id: session.athleteId,
-          extra_type: extraType ?? null,
-          ...(session.performedOn ? { performed_on: session.performedOn } : {}),
-          set_number: s.set_number,
-          reps: s.reps,
-          duration_seconds: s.duration_seconds ?? null,
-          weight_kg: s.weight_kg,
-          rpe: s.rpe,
-          substituted_exercise_id: s.substitutedExerciseId ?? null,
-        })),
-        { onConflict: 'athlete_routine_id,exercise_id,week,day,set_number' }
-      )
-      if (error) throw error
-    }
-    // Drop sets beyond the new count (e.g. did 3 of 4)
-    const { error: deleteError } = await supabase
-      .from('sets_log')
-      .delete()
-      .match(key)
-      .gt('set_number', sets.length)
-    if (deleteError) throw deleteError
-
-    if (sets.length && prevNote !== null) {
-      const { error } = await supabase.from('exercise_feedback').delete().match(key).eq('reason', 'not_done')
-      if (error) throw error
-    }
+    // Una sola transacción: upsert + borrar series sobrantes + borrar "no lo hice"
+    const { error } = await supabase.rpc('save_exercise_sets', {
+      p_athlete_routine_id: key.athlete_routine_id,
+      p_exercise_id: key.exercise_id,
+      p_week: key.week,
+      p_day: key.day,
+      p_extra_type: extraType ?? null,
+      p_performed_on: session.performedOn ?? null,
+      p_sets: sets.map(s => ({
+        set_number: s.set_number,
+        reps: s.reps,
+        duration_seconds: s.duration_seconds ?? null,
+        weight_kg: s.weight_kg,
+        rpe: s.rpe,
+        substituted_exercise_id: s.substitutedExerciseId ?? null,
+      })),
+      p_clear_not_done: sets.length > 0 && prevNote !== null,
+    })
+    if (error) throw error
     if (sets.length) await flagRepsShortfall(sets, key).catch(err => console.error('Error flagging reps shortfall:', err))
   }
 
