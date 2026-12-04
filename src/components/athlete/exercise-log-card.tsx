@@ -341,7 +341,8 @@ export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, las
       className={cn(
         'rounded-2xl bg-card p-4 ring-1 ring-foreground/10 transition-all',
         expanded && onToggle && 'shadow-md ring-primary/30',
-        isDone && 'ring-success/40'
+        isDone && 'ring-success/40',
+        !isDone && skippedNote !== null && 'ring-destructive/40'
       )}
     >
       <div
@@ -358,10 +359,14 @@ export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, las
               <span
                 className={cn(
                   'flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2',
-                  isDone ? 'border-success bg-success text-success-foreground' : 'border-border text-transparent'
+                  isDone
+                    ? 'border-success bg-success text-success-foreground'
+                    : skippedNote !== null
+                      ? 'border-destructive bg-destructive text-white'
+                      : 'border-border text-transparent'
                 )}
               >
-                <Check className="h-4 w-4" />
+                {!isDone && skippedNote !== null ? <X className="h-4 w-4" /> : <Check className="h-4 w-4" />}
               </span>
             )}
             <h3 className="truncate text-base font-semibold text-foreground">{p.exercise_name}</h3>
