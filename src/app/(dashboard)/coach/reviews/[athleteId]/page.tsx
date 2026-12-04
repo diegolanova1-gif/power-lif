@@ -7,6 +7,7 @@ import { ReviewCard, type ReviewItem } from '@/components/coach/review-card'
 import { SkippedDayCard, type SkippedDayItem } from '@/components/coach/skipped-day-card'
 import { MarkNotifiedButton } from '@/components/coach/mark-notified-button'
 import { CoachMessageForm } from '@/components/coach/coach-message-form'
+import { ScrollIntoView } from '@/components/coach/scroll-into-view'
 import { MEDIA_BUCKET, SIGNED_URL_TTL_SECONDS, signedUrlMap, type MediaType } from '@/lib/media'
 import { exerciseCompliance, repsShortfall, sessionCompliance, type ComplianceStatus } from '@/lib/calculations/compliance'
 import { weekdayName, weekdayShort } from '@/lib/weekdays'
@@ -415,7 +416,8 @@ export default async function AthleteReviewsPage({
       )}
 
       {selected && (
-        <section className="flex flex-col gap-2">
+        <section key={`${selected.week}-${selected.day}`} className="flex scroll-mt-16 flex-col gap-2">
+          <ScrollIntoView />
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-sm font-medium text-foreground">
               Semana {selected.week} · {weekdayName(selectedReal?.weekday ?? selected.day)}
