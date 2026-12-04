@@ -118,7 +118,9 @@ export function LogView({ initialData }: LogViewProps) {
   const doneCount = currentDay ? currentDay.exercises.filter(e => setsByKey[setsKey(currentDay.week, currentDay.day, e.exercise_id)]?.length || isNotDone(e)).length : 0
   const total = currentDay ? currentDay.exercises.length : 0
   const totalSets = currentDay ? currentDay.exercises.reduce((sum, e) => sum + e.sets, 0) : 0
-  const loggedSets = currentDay ? currentDay.exercises.reduce((sum, e) => sum + (setsByKey[setsKey(currentDay.week, currentDay.day, e.exercise_id)]?.length || (isNotDone(e) ? e.sets : 0)), 0) : 0
+  const loggedSets = currentDay ? currentDay.exercises.reduce((sum, e) => sum + (setsByKey[setsKey(currentDay.week, currentDay.day, e.exercise_id)]?.length ?? 0), 0) : 0
+  const notDoneSets = currentDay ? currentDay.exercises.reduce((sum, e) => sum + (!setsByKey[setsKey(currentDay.week, currentDay.day, e.exercise_id)]?.length && isNotDone(e) ? e.sets : 0), 0) : 0
+  const resolvedSets = loggedSets + notDoneSets
   const setsPercent = totalSets ? Math.round((loggedSets / totalSets) * 100) : 0
   const currentLoggedFlag = currentDay ? `${currentDay.week}-${currentDay.day}` in realDateByDay : false
   const showExtraDayPrompt =
@@ -127,7 +129,7 @@ export function LogView({ initialData }: LogViewProps) {
     !currentLoggedFlag &&
     weekProgress.currentWeekDays >= weekProgress.currentWeekRequired
   const allExercisesTouched = total > 0 && doneCount === total
-  const allDone = allExercisesTouched && loggedSets >= totalSets
+  const allDone = allExercisesTouched && resolvedSets >= totalSets
 
   const refreshedForDay = useRef<string | null>(null)
   useEffect(() => {
@@ -202,7 +204,7 @@ export function LogView({ initialData }: LogViewProps) {
   const todayKey = artDateKey()
   const todayWeekday = WEEKDAY_INDEX[new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: ART_TZ }).format(new Date())]
   const minDateKey = artDateKey(new Date(Date.now() - 14 * 24 * 60 * 60 * 1000))
-  const needsDateQuestion = !currentLogged && !isSkipped && loggedSets === 0 && currentDay.day !== todayWeekday && !(skipKey in dateAnswer)
+  const needsDateQuestion = !currentLogged && !isSkipped && resolvedSets === 0 && currentDay.day !== todayWeekday && !(skipKey in dateAnswer)
   const performedOn = dateAnswer[skipKey] || undefined
 
   function confirmPickedDate() {
@@ -305,10 +307,10 @@ export function LogView({ initialData }: LogViewProps) {
         <div className="flex items-baseline justify-between text-sm">
           <span className="font-medium text-foreground">{loggedSets} de {totalSets} series ({setsPercent}%)</span>
           {allDone && <span className="font-medium text-success">Completo</span>}
-          {!allDone && loggedSets > 0 && <span className="font-medium text-warning">Parcial</span>}
+          {!allDone && resolvedSets > 0 && <span className="font-medium text-warning">Parcial</span>}
         </div>
         <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-          <div className={`h-full rounded-full transition-all duration-500 ease-out ${allDone ? 'bg-success' : loggedSets > 0 ? 'bg-warning' : 'bg-primary'}`} style={{ width: `${setsPercent}%` }} />
+          <div className={`h-full rounded-full transition-all duration-500 ease-out ${allDone ? 'bg-success' : resolvedSets > 0 ? 'bg-warning' : 'bg-primary'}`} style={{ width: `${setsPercent}%` }} />
         </div>
       </div>
 
@@ -325,7 +327,7 @@ export function LogView({ initialData }: LogViewProps) {
         </div>
       )}
 
-      {!isSkipped && loggedSets === 0 && (
+      {!isSkipped && resolvedSets === 0 && (
         skipOpen ? (
           <div className="space-y-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
             <p className="text-sm font-medium text-foreground">¿Por qué no entrenaste? (opcional)</p>
@@ -362,7 +364,7 @@ export function LogView({ initialData }: LogViewProps) {
           </div>
           <div className="flex-1">
             <p className="font-semibold text-foreground">{allDone ? '¡Entrenamiento completo!' : `Sesión registrada (${setsPercent}%)`}</p>
-            <p className="text-sm text-muted-foreground">{allDone ? 'Tu coach ya puede ver lo que hiciste.' : 'Algunas series quedaron pendientes. Tu coach ya puede ver lo que hiciste.'}</p>
+            <p className="text-sm text-muted-foreground">{allDone ? (notDoneSets > 0 ? 'Tu coach recibió el motivo de lo que no hiciste.' : 'Tu coach ya puede ver lo que hiciste.') : 'Algunas series quedaron pendientes. Tu coach ya puede ver lo que hiciste.'}</p>
           </div>
           {currentDayIndex < days.length - 1 && (
             <Button variant="outline" onClick={() => goTo(currentDayIndex + 1)}>
