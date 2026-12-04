@@ -62,7 +62,12 @@ export async function getAthleteAlerts(supabase: Supabase, coachId: string): Pro
 
       // Misma semana que ve el alumno: la calcula por lo registrado, no por current_week (puede quedar atrasado)
       const days = plannedDays(structure)
-      const target = days[nextDayIndex(days, (sets ?? []).filter(s => s.extra_type !== 'freeform'), skipped ?? [])]
+      const target = days[nextDayIndex(
+        days,
+        (sets ?? []).filter(s => s.extra_type !== 'freeform'),
+        skipped ?? [],
+        (feedback ?? []).filter(f => f.reason === 'not_done')
+      )]
       const currentWeek = target?.week ?? assigned.current_week
       const routine = { ...assigned, current_week: currentWeek, sessions_per_week: structure.schedule?.length || 4 } as AthleteRoutine
 

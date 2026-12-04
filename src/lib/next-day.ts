@@ -14,18 +14,25 @@ export function plannedDays(structure: RoutineStructure): PlannedDay[] {
   )
 }
 
-// Index of the day after the last handled day: fully touched (every exercise has >=1 set) or marked "no entrené".
+type ExerciseKey = { week: number; day: number; exercise_id: string }
+
+// Misma regla que advance_athlete_routine(): cada ejercicio con >=1 serie o marcado "no lo hice".
+export function isDayDone(d: PlannedDay, sets: ExerciseKey[], notDone: ExerciseKey[] = []): boolean {
+  const handled = new Set([...sets, ...notDone].map(s => `${s.week}-${s.day}-${s.exercise_id}`))
+  return d.exerciseIds.length > 0 && d.exerciseIds.every(id => handled.has(`${d.week}-${d.day}-${id}`))
+}
+
+// Index of the day after the last handled day: done (isDayDone) or marked "no entrené".
 export function nextDayIndex(
   days: PlannedDay[],
-  sets: { week: number; day: number; exercise_id: string }[],
-  skipped: { week: number; day: number }[] = []
+  sets: ExerciseKey[],
+  skipped: { week: number; day: number }[] = [],
+  notDone: ExerciseKey[] = []
 ): number {
-  const logged = new Set(sets.map(s => `${s.week}-${s.day}-${s.exercise_id}`))
   const skippedKeys = new Set(skipped.map(s => `${s.week}-${s.day}`))
   let lastDone = -1
   days.forEach((d, i) => {
-    const touched = d.exerciseIds.length > 0 && d.exerciseIds.every(id => logged.has(`${d.week}-${d.day}-${id}`))
-    if (touched || skippedKeys.has(`${d.week}-${d.day}`)) lastDone = i
+    if (isDayDone(d, sets, notDone) || skippedKeys.has(`${d.week}-${d.day}`)) lastDone = i
   })
   return Math.max(0, Math.min(lastDone + 1, days.length - 1))
 }

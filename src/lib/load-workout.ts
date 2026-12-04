@@ -106,8 +106,9 @@ export async function loadWorkout(supabase: { auth: any; from: any }): Promise<W
   const target = days.length
     ? nextDayIndex(
         days.map(d => ({ week: d.week, day: d.day, exerciseIds: d.exercises.map(e => e.exercise_id) })),
-        [...(sets ?? []).filter((s: any) => s.extra_type !== 'freeform'), ...(notDoneRows ?? [])],
-        skippedRows ?? []
+        (sets ?? []).filter((s: any) => s.extra_type !== 'freeform'),
+        skippedRows ?? [],
+        notDoneRows ?? []
       )
     : -1
 

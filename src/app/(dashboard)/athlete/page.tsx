@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Dumbbell, ArrowRight, ChevronRight, CheckCircle } from 'lucide-react'
 import { weekdayName } from '@/lib/weekdays'
 import { formatReps, scheduleForWeek } from '@/lib/validations/routine'
-import { nextDayIndex, plannedDays } from '@/lib/next-day'
+import { isDayDone, nextDayIndex, plannedDays } from '@/lib/next-day'
 
 const CATEGORY_LABELS: Record<string, string> = {
   squat: 'Sentadilla',
@@ -57,19 +57,23 @@ export default async function AthleteTodayPage() {
     )
   }
 
-  const { data: allSets } = await supabase
-    .from('sets_log')
-    .select('week, day, exercise_id, extra_type')
-    .eq('athlete_id', user.id)
-    .eq('athlete_routine_id', routine.id)
+  const [{ data: allSets }, { data: skippedRows }, { data: notDoneRows }] = await Promise.all([
+    supabase
+      .from('sets_log')
+      .select('week, day, exercise_id, extra_type')
+      .eq('athlete_id', user.id)
+      .eq('athlete_routine_id', routine.id),
+    supabase.from('skipped_days').select('week, day').eq('athlete_routine_id', routine.id),
+    supabase
+      .from('exercise_feedback')
+      .select('week, day, exercise_id')
+      .eq('athlete_routine_id', routine.id)
+      .eq('reason', 'not_done'),
+  ])
 
-  const { data: skippedRows } = await supabase
-    .from('skipped_days')
-    .select('week, day')
-    .eq('athlete_routine_id', routine.id)
-
+  const routineSets = (allSets ?? []).filter(s => s.extra_type !== 'freeform')
   const days = plannedDays(structure)
-  const target = days[nextDayIndex(days, (allSets ?? []).filter(s => s.extra_type !== 'freeform'), skippedRows ?? [])]
+  const target = days[nextDayIndex(days, routineSets, skippedRows ?? [], notDoneRows ?? [])]
   const currentWeek = target?.week ?? routine.current_week
   const currentDay = target?.day ?? routine.current_day
 
@@ -120,8 +124,12 @@ export default async function AthleteTodayPage() {
 
   const totalSets = dayExercises.reduce((sum: number, e: any) => sum + e.sets, 0)
   const loggedCount = setsLogged.length
-  const completedToday = loggedCount >= totalSets && totalSets > 0
-  const pct = totalSets > 0 ? Math.min(100, Math.round((loggedCount / totalSets) * 100)) : 0
+  const completedToday = isDayDone(
+    { week: currentWeek, day: currentDay, exerciseIds },
+    routineSets,
+    notDoneRows ?? []
+  )
+  const pct = completedToday ? 100 : totalSets > 0 ? Math.min(100, Math.round((loggedCount / totalSets) * 100)) : 0
 
   const logHref = (exerciseId: string) =>
     `/athlete/log?exercise=${exerciseId}&week=${currentWeek}&day=${currentDay}`
