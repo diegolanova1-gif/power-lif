@@ -95,7 +95,7 @@ export function ReviewCard({ item, defaultOpen = false }: { item: ReviewItem; de
               : 'Sin series registradas'}
             {item.prescription && <span className="text-muted-foreground"> · pautado {item.prescription}</span>}
           </p>
-          {!open && item.note && <p className="mt-0.5 line-clamp-1 text-sm text-muted-foreground">{item.note}</p>}
+          {!open && item.note && <p className="mt-0.5 line-clamp-1 text-sm italic text-foreground/80">“{item.note}”</p>}
           <div className="mt-1.5 flex flex-wrap items-center gap-2">
             {item.reason && (
               <span className="rounded-full bg-warning/20 px-2 py-0.5 text-xs font-medium text-warning-foreground">
@@ -154,7 +154,14 @@ export function ReviewCard({ item, defaultOpen = false }: { item: ReviewItem; de
             )}
           </div>
 
-          {item.note && <p className="whitespace-pre-wrap text-sm text-foreground">{item.note}</p>}
+          {item.note && (
+            <div className="rounded-xl bg-warning/20 p-3 ring-1 ring-warning/40">
+              <p className="text-xs font-medium text-warning-foreground">
+                {item.reason === 'not_done' ? 'Motivo del alumno' : 'Comentario del alumno'}
+              </p>
+              <p className="mt-1 whitespace-pre-wrap text-sm text-foreground">{item.note}</p>
+            </div>
+          )}
 
           <MediaGrid items={media} onDelete={removeMedia} deletingId={deletingId} />
 

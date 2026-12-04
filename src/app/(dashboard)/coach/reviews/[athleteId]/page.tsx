@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { AlertTriangle, ArrowLeft, BarChart, CheckCircle2, Circle, MessageSquare, Pencil } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, BarChart, CheckCircle2, ChevronRight, Circle, MessageSquare, Pencil } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { createClient } from '@/lib/supabase/server'
 import { ReviewCard, type ReviewItem } from '@/components/coach/review-card'
@@ -381,7 +381,7 @@ export default async function AthleteReviewsPage({
                         href={isSelected ? base : `${base}?week=${w.week}&day=${d.day}`}
                         scroll={false}
                         className={cn(
-                          'flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium transition-opacity hover:opacity-80',
+                          'flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium shadow-sm ring-1 ring-foreground/15 transition-all duration-100 hover:shadow active:scale-[0.97] active:brightness-90',
                           d.status === 'done' && !d.shortfall && 'bg-success/15 text-success',
                           (d.status === 'partial' || (d.status === 'done' && d.shortfall)) && 'bg-warning/20 text-warning-foreground',
                           d.status === 'none' && (d.skipped || d.missed ? 'bg-destructive/10 text-destructive' : 'bg-muted text-muted-foreground'),
@@ -399,6 +399,7 @@ export default async function AthleteReviewsPage({
                             {count}
                           </span>
                         )}
+                        <ChevronRight className="h-3.5 w-3.5 opacity-60" />
                       </Link>
                     )
                   })}
