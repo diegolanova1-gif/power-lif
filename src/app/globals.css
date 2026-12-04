@@ -168,6 +168,14 @@
   }
   html {
     @apply font-sans;
+    -webkit-tap-highlight-color: transparent;
+  }
+  a,
+  button,
+  [role="button"],
+  label,
+  summary {
+    touch-action: manipulation;
   }
 }
 /* FAB navigation: the new screen grows out of the button over the current one. */

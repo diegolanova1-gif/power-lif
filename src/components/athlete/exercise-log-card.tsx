@@ -178,58 +178,66 @@ export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, las
     })
   }
 
-  async function persist(sets: LoggedSet[], { intentionalClear = false } = {}) {
+  // Optimista: la UI cambia al toque y la red corre detrás; si falla, se revierte.
+  function persist(sets: LoggedSet[], { intentionalClear = false } = {}) {
     if (!sets.length && !intentionalClear) return false
-    setSaving(true)
-    try {
-      const key = {
-        athlete_routine_id: session.athleteRoutineId,
-        exercise_id: p.exercise_id,
-        week: session.week,
-        day: session.day,
-      }
-      if (sets.length) {
-        const { error } = await supabase.from('sets_log').upsert(
-          sets.map(s => ({
-            ...key,
-            athlete_id: session.athleteId,
-            extra_type: extraType ?? null,
-            ...(session.performedOn ? { performed_on: session.performedOn } : {}),
-            set_number: s.set_number,
-            reps: s.reps,
-            duration_seconds: s.duration_seconds ?? null,
-            weight_kg: s.weight_kg,
-            rpe: s.rpe,
-            substituted_exercise_id: s.substitutedExerciseId ?? null,
-          })),
-          { onConflict: 'athlete_routine_id,exercise_id,week,day,set_number' }
-        )
-        if (error) throw error
-      }
-      // Drop sets beyond the new count (e.g. did 3 of 4)
-      const { error: deleteError } = await supabase
-        .from('sets_log')
-        .delete()
-        .match(key)
-        .gt('set_number', sets.length)
-      if (deleteError) throw deleteError
-
-      if (sets.length && skippedNote !== null) {
-        await supabase.from('exercise_feedback').delete().match(key).eq('reason', 'not_done')
-        setSkippedNote(null)
-        onNotDoneChange?.(false)
-      }
-      if (sets.length) await flagRepsShortfall(sets, key).catch(err => console.error('Error flagging reps shortfall:', err))
-
-      onSaved(sets)
-      return true
-    } catch (error) {
-      console.error('Error saving sets:', error)
-      toast.error(`No se pudo guardar: ${(error as Error).message}`)
-      return false
-    } finally {
-      setSaving(false)
+    const prevSets = logged
+    const prevNote = skippedNote
+    if (sets.length && prevNote !== null) {
+      setSkippedNote(null)
+      onNotDoneChange?.(false)
     }
+    onSaved(sets)
+    void sync(sets, prevNote).catch(error => {
+      console.error('Error saving sets:', error)
+      onSaved(prevSets)
+      if (sets.length && prevNote !== null) {
+        setSkippedNote(prevNote)
+        onNotDoneChange?.(true)
+      }
+      toast.error(`No se pudo guardar: ${(error as Error).message}`)
+    })
+    return true
+  }
+
+  async function sync(sets: LoggedSet[], prevNote: string | null) {
+    const key = {
+      athlete_routine_id: session.athleteRoutineId,
+      exercise_id: p.exercise_id,
+      week: session.week,
+      day: session.day,
+    }
+    if (sets.length) {
+      const { error } = await supabase.from('sets_log').upsert(
+        sets.map(s => ({
+          ...key,
+          athlete_id: session.athleteId,
+          extra_type: extraType ?? null,
+          ...(session.performedOn ? { performed_on: session.performedOn } : {}),
+          set_number: s.set_number,
+          reps: s.reps,
+          duration_seconds: s.duration_seconds ?? null,
+          weight_kg: s.weight_kg,
+          rpe: s.rpe,
+          substituted_exercise_id: s.substitutedExerciseId ?? null,
+        })),
+        { onConflict: 'athlete_routine_id,exercise_id,week,day,set_number' }
+      )
+      if (error) throw error
+    }
+    // Drop sets beyond the new count (e.g. did 3 of 4)
+    const { error: deleteError } = await supabase
+      .from('sets_log')
+      .delete()
+      .match(key)
+      .gt('set_number', sets.length)
+    if (deleteError) throw deleteError
+
+    if (sets.length && prevNote !== null) {
+      const { error } = await supabase.from('exercise_feedback').delete().match(key).eq('reason', 'not_done')
+      if (error) throw error
+    }
+    if (sets.length) await flagRepsShortfall(sets, key).catch(err => console.error('Error flagging reps shortfall:', err))
   }
 
   async function saveEdited() {
@@ -259,7 +267,8 @@ export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, las
     let substitutedExerciseName: string | null = null
     if (substituting && done.length) {
       const trimmed = substituteName.trim()
-      const id = await resolveSubstituteId(trimmed)
+      setSaving(true)
+      const id = await resolveSubstituteId(trimmed).finally(() => setSaving(false))
       if (!id) {
         toast.error('No se pudo guardar el ejercicio de reemplazo')
         return
@@ -268,7 +277,7 @@ export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, las
       substitutedExerciseName = trimmed
     }
 
-    const ok = await persist(
+    const ok = persist(
       done.map((r, i) => ({
         set_number: i + 1,
         reps: isTimed ? null : Number(r.reps),
@@ -285,8 +294,8 @@ export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, las
     }
   }
 
-  async function undo() {
-    if (await persist([], { intentionalClear: true })) toast.success('Deshecho')
+  function undo() {
+    if (persist([], { intentionalClear: true })) toast.success('Deshecho')
   }
 
   async function saveSkipped() {
@@ -295,33 +304,34 @@ export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, las
       toast.error('Contale a tu coach por qué no lo hiciste')
       return
     }
-    setSaving(true)
-    const { error } = await supabase.from('exercise_feedback').upsert(
-      { athlete_id: session.athleteId, ...feedbackKey, reason: 'not_done', note: text, reviewed_at: null },
-      { onConflict: 'athlete_routine_id,exercise_id,week,day' }
-    )
-    setSaving(false)
-    if (error) {
-      toast.error(`No se pudo enviar: ${error.message}`)
-      return
-    }
+    const prevNote = skippedNote
     setSkippedNote(text)
     onNotDoneChange?.(true)
     setSkipping(false)
     toast.success('Enviado a tu coach')
+    const { error } = await supabase.from('exercise_feedback').upsert(
+      { athlete_id: session.athleteId, ...feedbackKey, reason: 'not_done', note: text, reviewed_at: null },
+      { onConflict: 'athlete_routine_id,exercise_id,week,day' }
+    )
+    if (error) {
+      setSkippedNote(prevNote)
+      onNotDoneChange?.(prevNote !== null)
+      setSkipping(true)
+      toast.error(`No se pudo enviar: ${error.message}`)
+    }
   }
 
   async function undoSkipped() {
-    setSaving(true)
-    const { error } = await supabase.from('exercise_feedback').delete().match(feedbackKey).eq('reason', 'not_done')
-    setSaving(false)
-    if (error) {
-      toast.error(`No se pudo deshacer: ${error.message}`)
-      return
-    }
+    const prevNote = skippedNote
     setSkippedNote(null)
     onNotDoneChange?.(false)
     setSkipText('')
+    const { error } = await supabase.from('exercise_feedback').delete().match(feedbackKey).eq('reason', 'not_done')
+    if (error) {
+      setSkippedNote(prevNote)
+      onNotDoneChange?.(true)
+      toast.error(`No se pudo deshacer: ${error.message}`)
+    }
   }
 
   const updateRow = (i: number, patch: Partial<Row>) => setRows(prev => prev.map((r, j) => (j === i ? { ...r, ...patch } : r)))

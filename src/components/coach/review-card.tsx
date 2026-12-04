@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { formatDistanceToNowStrict } from 'date-fns'
 import { es } from 'date-fns/locale'
-import { CheckCircle2, ChevronDown, Loader2, Paperclip, RotateCcw } from 'lucide-react'
+import { CheckCircle2, ChevronDown, Paperclip, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { MediaGrid, type MediaItem } from '@/components/media-grid'
@@ -38,20 +38,21 @@ export interface ReviewItem {
 export function ReviewCard({ item, defaultOpen = false }: { item: ReviewItem; defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen)
   const [reply, setReply] = useState(item.coachReply ?? '')
-  const [saving, setSaving] = useState(false)
+  const [reviewedAt, setReviewedAt] = useState(item.reviewedAt)
   const [media, setMedia] = useState(item.media)
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
   async function save(markReviewed: boolean) {
-    setSaving(true)
-    const result = await replyToFeedback({ feedbackId: item.id, reply, markReviewed })
-    setSaving(false)
-    if (result.error) {
-      toast.error(result.error)
-      return
-    }
+    const prev = { reviewedAt, media }
+    setReviewedAt(markReviewed ? new Date().toISOString() : null)
     if (markReviewed) setMedia([])
     toast.success(markReviewed ? 'Marcado como revisado' : 'Vuelve a pendientes')
+    const result = await replyToFeedback({ feedbackId: item.id, reply, markReviewed })
+    if (result.error) {
+      setReviewedAt(prev.reviewedAt)
+      setMedia(prev.media)
+      toast.error(result.error)
+    }
   }
 
   async function removeMedia(m: MediaItem) {
@@ -107,7 +108,7 @@ export function ReviewCard({ item, defaultOpen = false }: { item: ReviewItem; de
                 {media.length}
               </span>
             )}
-            {item.reviewedAt && (
+            {reviewedAt && (
               <span className="flex items-center gap-1 text-xs font-medium text-success">
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 Revisado
@@ -166,20 +167,20 @@ export function ReviewCard({ item, defaultOpen = false }: { item: ReviewItem; de
             maxLength={2000}
           />
           <div className="flex flex-wrap items-center gap-2">
-            {item.reviewedAt ? (
+            {reviewedAt ? (
               <>
-                <Button size="sm" onClick={() => save(true)} disabled={saving}>
-                  {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                <Button size="sm" onClick={() => save(true)}>
+                  
                   Guardar respuesta
                 </Button>
-                <Button size="sm" variant="outline" onClick={() => save(false)} disabled={saving}>
+                <Button size="sm" variant="outline" onClick={() => save(false)}>
                   <RotateCcw className="h-4 w-4" />
                   Volver a pendiente
                 </Button>
               </>
             ) : (
-              <Button size="sm" onClick={() => save(true)} disabled={saving}>
-                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+              <Button size="sm" onClick={() => save(true)}>
+                <CheckCircle2 className="h-4 w-4" />
                 {reply.trim() ? 'Responder y marcar revisado' : 'Marcar revisado'}
               </Button>
             )}

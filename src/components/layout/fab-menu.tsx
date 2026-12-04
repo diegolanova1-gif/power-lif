@@ -39,9 +39,8 @@ export function FabMenu({ items }: { items: FabMenuItem[] }) {
   }, [open])
 
   useEffect(() => {
-    if (!open) return
     items.forEach((item) => router.prefetch(item.href))
-  }, [open, items, router])
+  }, [items, router])
 
   useEffect(() => {
     setOpen(false)
@@ -70,7 +69,7 @@ export function FabMenu({ items }: { items: FabMenuItem[] }) {
     const transition = doc.startViewTransition(
       () =>
         new Promise<void>((resolve) => {
-          const timer = window.setTimeout(resolve, 2500)
+          const timer = window.setTimeout(resolve, 300)
           pendingRef.current = () => {
             window.clearTimeout(timer)
             resolve()
