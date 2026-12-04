@@ -55,7 +55,8 @@ interface ExerciseLogCardProps {
    * athlete's actual current day — tags the rows so the streak/order rules
    * treat them differently. Undefined = normal session (the common case). */
   extraType?: 'advance_credit' | 'advance_no_credit'
-  onSaved: (sets: LoggedSet[]) => void
+  onNotDoneChange?: (notDone: boolean) => void
+  onSaved:(sets: LoggedSet[]) => void
   /** Collapsible mode (Registrar list). Omitted = always open (día extra dialog). */
   expanded?: boolean
   onToggle?: () => void
@@ -72,7 +73,7 @@ interface Row {
 // Accepts "62,5" and "62.5"; empty = bodyweight (0)
 const parseKg = (text: string) => (text.trim() === '' ? 0 : Number(text.trim().replace(',', '.')))
 
-export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, lastReps = null, session, extraType, onSaved, expanded = true, onToggle, children }: ExerciseLogCardProps) {
+export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, lastReps = null, session, extraType, onSaved, onNotDoneChange, expanded = true, onToggle, children }: ExerciseLogCardProps) {
   const [supabase] = useState(() => createClient())
   const [editing, setEditing] = useState(false)
   const [rows, setRows] = useState<Row[]>([])
@@ -216,6 +217,7 @@ export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, las
       if (sets.length && skippedNote !== null) {
         await supabase.from('exercise_feedback').delete().match(key).eq('reason', 'not_done')
         setSkippedNote(null)
+        onNotDoneChange?.(false)
       }
       if (sets.length) await flagRepsShortfall(sets, key).catch(err => console.error('Error flagging reps shortfall:', err))
 
@@ -304,6 +306,7 @@ export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, las
       return
     }
     setSkippedNote(text)
+    onNotDoneChange?.(true)
     setSkipping(false)
     toast.success('Enviado a tu coach')
   }
@@ -317,6 +320,7 @@ export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, las
       return
     }
     setSkippedNote(null)
+    onNotDoneChange?.(false)
     setSkipText('')
   }
 

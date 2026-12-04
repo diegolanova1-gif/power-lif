@@ -19,9 +19,11 @@ export interface LoggedSetLike {
  * done: every prescribed set got logged (regardless of reps/kg actually hit —
  * that shortfall is flagged to the coach separately, see `repsShortfall`).
  * partial: fewer sets logged than prescribed. none: nothing logged.
+ * skipped: the athlete reported "no lo hice" with a reason — the exercise is
+ * resolved from their side (the coach handles the reason), so it counts as done.
  */
-export function exerciseCompliance(p: PrescribedExercise, logged: LoggedSetLike[]): ComplianceStatus {
-  if (logged.length === 0) return 'none'
+export function exerciseCompliance(p: PrescribedExercise, logged: LoggedSetLike[], skipped = false): ComplianceStatus {
+  if (logged.length === 0) return skipped ? 'done' : 'none'
   return logged.length >= p.sets ? 'done' : 'partial'
 }
 

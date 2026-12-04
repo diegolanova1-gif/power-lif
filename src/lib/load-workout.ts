@@ -18,6 +18,7 @@ export interface WorkoutData {
   currentIndex: number
   setsByKey: Record<string, LoggedSet[]>
   skippedByKey: Record<string, string | null>
+  notDoneByKey: Record<string, true>
   realDateByDay: Record<string, string>
   lastWeight: Record<string, number>
   lastReps: Record<string, number>
@@ -44,7 +45,7 @@ export async function loadWorkout(supabase: { auth: any; from: any }): Promise<W
 
   const allSchedules = [structure.schedule, ...(structure.week_plans ?? []).map((p: any) => p.schedule)]
   const exerciseIds = [...new Set(allSchedules.flatMap((s: any) => s.flatMap((d: any) => d.exercises.map((e: any) => e.exercise_id))))]
-  const [{ data: exercises }, { data: sets }, { data: history }, { data: estimates }, { data: skippedRows }] = await Promise.all([
+  const [{ data: exercises }, { data: sets }, { data: history }, { data: estimates }, { data: skippedRows }, { data: notDoneRows }] = await Promise.all([
     supabase.from('exercises').select('id, name, video_url').in('id', exerciseIds),
     supabase
       .from('sets_log')
@@ -59,7 +60,11 @@ export async function loadWorkout(supabase: { auth: any; from: any }): Promise<W
       .limit(exerciseIds.length * 10),
     supabase.from('estimated_1rm').select('exercise_id, estimated_1rm').eq('athlete_id', user.id).in('exercise_id', exerciseIds),
     supabase.from('skipped_days').select('week, day, reason').eq('athlete_routine_id', routine.id),
+    supabase.from('exercise_feedback').select('week, day, exercise_id').eq('athlete_routine_id', routine.id).eq('reason', 'not_done'),
   ])
+
+  const notDoneByKey: Record<string, true> = {}
+  for (const f of notDoneRows ?? []) notDoneByKey[setsKey(f.week, f.day, f.exercise_id)] = true
 
   const skippedByKey: Record<string, string | null> = {}
   for (const s of skippedRows ?? []) skippedByKey[`${s.week}-${s.day}`] = s.reason ?? null
@@ -101,7 +106,7 @@ export async function loadWorkout(supabase: { auth: any; from: any }): Promise<W
   const target = days.length
     ? nextDayIndex(
         days.map(d => ({ week: d.week, day: d.day, exerciseIds: d.exercises.map(e => e.exercise_id) })),
-        (sets ?? []).filter((s: any) => s.extra_type !== 'freeform'),
+        [...(sets ?? []).filter((s: any) => s.extra_type !== 'freeform'), ...(notDoneRows ?? [])],
         skippedRows ?? []
       )
     : -1
@@ -156,6 +161,7 @@ export async function loadWorkout(supabase: { auth: any; from: any }): Promise<W
     currentIndex: target >= 0 ? target : 0,
     setsByKey,
     skippedByKey,
+    notDoneByKey,
     realDateByDay,
     lastWeight,
     lastReps,

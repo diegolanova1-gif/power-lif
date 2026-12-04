@@ -84,7 +84,7 @@ export default async function AthleteReviewsPage({
   // Lo que el alumno realmente registró en cada ejercicio revisado + lo pautado
   const routineIds = [...new Set((rows ?? []).map(r => r.athlete_routine_id as string).filter(Boolean))]
   const exerciseIds = [...new Set((rows ?? []).map(r => r.exercise_id as string).filter(Boolean))]
-  const [{ data: loggedSets }, { data: routineRows }, { data: allSets }, { data: pendingFeedback }] = await Promise.all([
+  const [{ data: loggedSets }, { data: routineRows }, { data: allSets }, { data: pendingFeedback }, { data: notDoneRows }] = await Promise.all([
     routineIds.length
       ? supabase
           .from('sets_log')
@@ -104,7 +104,11 @@ export default async function AthleteReviewsPage({
     assignment
       ? supabase.from('exercise_feedback').select('week, day').eq('athlete_routine_id', assignment.id).is('reviewed_at', null)
       : Promise.resolve({ data: [] }),
+    assignment
+      ? supabase.from('exercise_feedback').select('week, day, exercise_id').eq('athlete_routine_id', assignment.id).eq('reason', 'not_done')
+      : Promise.resolve({ data: [] }),
   ])
+  const notDoneKeys = new Set((notDoneRows ?? []).map(f => `${f.week}-${f.day}-${f.exercise_id}`))
 
   const substituteIds = [...new Set((loggedSets ?? []).map(s => s.substituted_exercise_id).filter((id): id is string => !!id))]
   const { data: substitutes } = substituteIds.length
@@ -195,10 +199,14 @@ export default async function AthleteReviewsPage({
     if (!currentStructure) return 'none'
     const plan = scheduleForWeek(currentStructure, week).find(d => d.day === day)
     const daySets = (allSets ?? []).filter(s => s.week === week && s.day === day)
-    if (!plan || daySets.length === 0) return 'none'
+    if (!plan || (daySets.length === 0 && !plan.exercises.some(ex => notDoneKeys.has(`${week}-${day}-${ex.exercise_id}`)))) return 'none'
     return sessionCompliance(
       plan.exercises.map(ex =>
-        exerciseCompliance(ex, daySets.filter(s => s.exercise_id === ex.exercise_id).map(s => ({ ...s, weight_kg: Number(s.weight_kg) })))
+        exerciseCompliance(
+          ex,
+          daySets.filter(s => s.exercise_id === ex.exercise_id).map(s => ({ ...s, weight_kg: Number(s.weight_kg) })),
+          notDoneKeys.has(`${week}-${day}-${ex.exercise_id}`)
+        )
       )
     )
   }
@@ -293,7 +301,8 @@ export default async function AthleteReviewsPage({
       name: nameOf.get(substitute ?? ex.exercise_id) ?? 'Ejercicio',
       replaced: substitute ? (nameOf.get(ex.exercise_id) ?? null) : null,
       prescription: formatPrescription(ex),
-      status: exerciseCompliance(ex, logged),
+      notDone: logged.length === 0 && notDoneKeys.has(`${selected!.week}-${selected!.day}-${ex.exercise_id}`),
+      status: exerciseCompliance(ex, logged, notDoneKeys.has(`${selected!.week}-${selected!.day}-${ex.exercise_id}`)),
       shortfall: repsShortfall(ex, logged),
       logged,
     }
@@ -446,7 +455,7 @@ export default async function AthleteReviewsPage({
                         r.status === 'none' && 'bg-muted text-muted-foreground'
                       )}
                     >
-                      {r.status === 'none' ? 'Sin registrar' : r.status === 'partial' ? 'Faltaron series' : r.shortfall ? 'No llegó a las repes' : 'Completo'}
+                      {r.notDone ? 'No lo hizo' : r.status === 'none' ? 'Sin registrar' : r.status === 'partial' ? 'Faltaron series' : r.shortfall ? 'No llegó a las repes' : 'Completo'}
                     </span>
                   </div>
                   {r.logged.length > 0 && (

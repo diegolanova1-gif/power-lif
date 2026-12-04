@@ -51,6 +51,7 @@ export function LogView({ initialData }: LogViewProps) {
   const [lastWeightByExercise, setLastWeightByExercise] = useState<Record<string, number>>(initialData?.lastWeight ?? {})
   const [lastRepsByExercise, setLastRepsByExercise] = useState<Record<string, number>>(initialData?.lastReps ?? {})
   const [skippedByKey, setSkippedByKey] = useState<Record<string, string | null>>(initialData?.skippedByKey ?? {})
+  const [notDoneByKey, setNotDoneByKey] = useState<Record<string, true>>(initialData?.notDoneByKey ?? {})
   // Fecha real elegida por día ('' = confirmó que es de hoy), para sesiones cuyo día pautado no coincide con hoy
   const [dateAnswer, setDateAnswer] = useState<Record<string, string>>({})
   const [datePicking, setDatePicking] = useState(false)
@@ -81,6 +82,7 @@ export function LogView({ initialData }: LogViewProps) {
       setPointerIndex(result.currentIndex)
       setSetsByKey(result.setsByKey)
       setSkippedByKey(result.skippedByKey)
+      setNotDoneByKey(result.notDoneByKey)
       setRealDateByDay(result.realDateByDay)
       setLastWeightByExercise(result.lastWeight)
       setLastRepsByExercise(result.lastReps)
@@ -112,10 +114,11 @@ export function LogView({ initialData }: LogViewProps) {
   }, [])
 
   const currentDay = days[currentDayIndex]
-  const doneCount = currentDay ? currentDay.exercises.filter(e => setsByKey[setsKey(currentDay.week, currentDay.day, e.exercise_id)]?.length).length : 0
+  const isNotDone = (e: { exercise_id: string }) => !!currentDay && !!notDoneByKey[setsKey(currentDay.week, currentDay.day, e.exercise_id)]
+  const doneCount = currentDay ? currentDay.exercises.filter(e => setsByKey[setsKey(currentDay.week, currentDay.day, e.exercise_id)]?.length || isNotDone(e)).length : 0
   const total = currentDay ? currentDay.exercises.length : 0
   const totalSets = currentDay ? currentDay.exercises.reduce((sum, e) => sum + e.sets, 0) : 0
-  const loggedSets = currentDay ? currentDay.exercises.reduce((sum, e) => sum + (setsByKey[setsKey(currentDay.week, currentDay.day, e.exercise_id)]?.length ?? 0), 0) : 0
+  const loggedSets = currentDay ? currentDay.exercises.reduce((sum, e) => sum + (setsByKey[setsKey(currentDay.week, currentDay.day, e.exercise_id)]?.length || (isNotDone(e) ? e.sets : 0)), 0) : 0
   const setsPercent = totalSets ? Math.round((loggedSets / totalSets) * 100) : 0
   const currentLoggedFlag = currentDay ? `${currentDay.week}-${currentDay.day}` in realDateByDay : false
   const showExtraDayPrompt =
@@ -449,6 +452,15 @@ export function LogView({ initialData }: LogViewProps) {
               lastReps={lastRepsByExercise[exercise.exercise_id] ?? null}
               session={{ athleteId: session.userId, athleteRoutineId: session.athleteRoutineId, week: currentDay.week, day: currentDay.day, performedOn }}
               onSaved={sets => saveSets(exercise.exercise_id, sets)}
+              onNotDoneChange={flag => {
+                const k = setsKey(currentDay.week, currentDay.day, exercise.exercise_id)
+                setNotDoneByKey(prev => {
+                  const next = { ...prev }
+                  if (flag) next[k] = true
+                  else delete next[k]
+                  return next
+                })
+              }}
               expanded={openId === exercise.exercise_id}
               onToggle={() => setOpenId(id => (id === exercise.exercise_id ? null : exercise.exercise_id))}
             >
@@ -458,7 +470,7 @@ export function LogView({ initialData }: LogViewProps) {
                 exerciseId={exercise.exercise_id}
                 week={currentDay.week}
                 day={currentDay.day}
-                partial={exerciseCompliance(exercise, setsByKey[setsKey(currentDay.week, currentDay.day, exercise.exercise_id)] ?? []) === 'partial'}
+                partial={exerciseCompliance(exercise, setsByKey[setsKey(currentDay.week, currentDay.day, exercise.exercise_id)] ?? [], isNotDone(exercise)) === 'partial'}
               />
             </ExerciseLogCard>
           ))

@@ -154,16 +154,19 @@ export default async function AthleteFollowUpPage({
       .filter(s => s.week === week && s.day === day && s.exercise_id === exerciseId)
       .sort((a, b) => a.set_number - b.set_number)
 
+  const notDoneKeys = new Set((feedback ?? []).filter(f => f.reason === 'not_done').map(f => `${f.week}-${f.day}-${f.exercise_id}`))
+  const isNotDone = (week: number, day: number, exerciseId: string) => notDoneKeys.has(`${week}-${day}-${exerciseId}`)
+
   const dayInfo = (week: number, day: number): { status: ComplianceStatus; percent: number } => {
     const daySets = (sets ?? []).filter(s => s.week === week && s.day === day)
-    if (!daySets.length) return { status: 'none', percent: 0 }
     const dayPlan = scheduleForWeek(structure, week).find(d => d.day === day)
+    if (!daySets.length && !dayPlan?.exercises.some(ex => isNotDone(week, day, ex.exercise_id))) return { status: 'none', percent: 0 }
     if (!dayPlan) return { status: 'done', percent: 100 }
     const totalSets = dayPlan.exercises.reduce((sum, ex) => sum + ex.sets, 0)
-    const loggedSets = dayPlan.exercises.reduce((sum, ex) => sum + daySets.filter(s => s.exercise_id === ex.exercise_id).length, 0)
+    const loggedSets = dayPlan.exercises.reduce((sum, ex) => sum + (isNotDone(week, day, ex.exercise_id) ? ex.sets : daySets.filter(s => s.exercise_id === ex.exercise_id).length), 0)
     const statuses = dayPlan.exercises.map(ex => {
       const logged = daySets.filter(s => s.exercise_id === ex.exercise_id)
-      return exerciseCompliance(ex, logged)
+      return exerciseCompliance(ex, logged, isNotDone(week, day, ex.exercise_id))
     })
     return { status: sessionCompliance(statuses), percent: totalSets ? Math.round((loggedSets / totalSets) * 100) : 100 }
   }
@@ -413,7 +416,7 @@ export default async function AthleteFollowUpPage({
 
         {plan?.exercises.map((ex, i) => {
           const done = setsFor(week, day, ex.exercise_id)
-          const status = exerciseCompliance(ex, done)
+          const status = exerciseCompliance(ex, done, isNotDone(week, day, ex.exercise_id))
           const exPercent = ex.sets ? Math.round((done.length / ex.sets) * 100) : 100
           const fb = sessionFeedback.find(f => f.exercise_id === ex.exercise_id)
           const media = ((fb?.media as unknown as { id: string; storage_path: string; media_type: MediaType; created_at: string }[]) ?? [])
