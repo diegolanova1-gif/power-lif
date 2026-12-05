@@ -33,17 +33,8 @@ export default async function AthleteReviewsPage({
   const selected = Number(sp.week) > 0 && Number(sp.day) > 0 ? { week: Number(sp.week), day: Number(sp.day) } : null
   const base = `/coach/reviews/${athleteId}`
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-
-  const { data: link } = await supabase
-    .from('coach_athletes')
-    .select('profiles:athlete_id(id, full_name)')
-    .eq('coach_id', user?.id ?? '')
-    .eq('athlete_id', athleteId)
-    .maybeSingle()
-  const athlete = link?.profiles as unknown as { id: string; full_name: string | null } | null
-  if (!athlete) notFound()
-  const athleteName = athlete.full_name || 'Alumno'
+  const { data: claimsData } = await supabase.auth.getClaims()
+  const coachId = claimsData?.claims?.sub ?? ''
 
   let query = supabase
     .from('exercise_feedback')
@@ -59,33 +50,60 @@ export default async function AthleteReviewsPage({
   // Día elegido en el calendario: todo lo de esa sesión, revisado o no
   if (selected) query = query.eq('week', selected.week).eq('day', selected.day)
   else query = status === 'pending' ? query.is('reviewed_at', null) : query.not('reviewed_at', 'is', null)
-  const { data: rawRows, error } = await query
+
+  const [{ data: link }, { data: rawRows, error }, { data: assignment }, { data: skippedRows }] = await Promise.all([
+    supabase
+      .from('coach_athletes')
+      .select('profiles:athlete_id(id, full_name)')
+      .eq('coach_id', coachId)
+      .eq('athlete_id', athleteId)
+      .maybeSingle(),
+    query,
+    // Rutina vigente (o la última) para saber si terminó cada día y semana
+    supabase
+      .from('athlete_routines')
+      .select('id, routine_id, structure, current_week, current_day, status')
+      .eq('athlete_id', athleteId)
+      .order('status', { ascending: true })
+      .order('assigned_at', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    supabase
+      .from('skipped_days')
+      .select('id, week, day, reason, created_at, reviewed_at')
+      .eq('athlete_id', athleteId)
+      .order('created_at', { ascending: false })
+      .limit(50),
+  ])
+  const athlete = link?.profiles as unknown as { id: string; full_name: string | null } | null
+  if (!athlete) notFound()
+  const athleteName = athlete.full_name || 'Alumno'
+
   const rows = rawRows?.map(r => ({
     ...r,
     media: (r.media as { id: string; storage_path: string; media_type: MediaType; created_at: string; deleted_at: string | null }[]).filter(m => !m.deleted_at),
   }))
-
   const paths = rows?.flatMap(r => r.media.map(m => m.storage_path)) ?? []
-  const { data: signed } = paths.length
-    ? await supabase.storage.from(MEDIA_BUCKET).createSignedUrls(paths, SIGNED_URL_TTL_SECONDS)
-    : { data: [] }
-  const urlByPath = signedUrlMap(signed)
-
-  // Rutina vigente (o la última) para saber si terminó cada día y semana
-  const { data: assignment } = await supabase
-    .from('athlete_routines')
-    .select('id, routine_id, structure, current_week, current_day, status')
-    .eq('athlete_id', athleteId)
-    .order('status', { ascending: true })
-    .order('assigned_at', { ascending: false })
-    .limit(1)
-    .maybeSingle()
   const currentStructure = (assignment?.structure as RoutineStructure | null) ?? null
 
   // Lo que el alumno realmente registró en cada ejercicio revisado + lo pautado
   const routineIds = [...new Set((rows ?? []).map(r => r.athlete_routine_id as string).filter(Boolean))]
   const exerciseIds = [...new Set((rows ?? []).map(r => r.exercise_id as string).filter(Boolean))]
-  const [{ data: loggedSets }, { data: routineRows }, { data: allSets }, { data: pendingFeedback }, { data: notDoneRows }] = await Promise.all([
+  const [{ data: signed }, { data: sentRows }, { data: loggedSets }, { data: routineRows }, { data: allSets }, { data: pendingFeedback }, { data: notDoneRows }] = await Promise.all([
+    paths.length
+      ? supabase.storage.from(MEDIA_BUCKET).createSignedUrls(paths, SIGNED_URL_TTL_SECONDS)
+      : Promise.resolve({ data: [] }),
+    selected && assignment
+      ? supabase
+          .from('coach_messages')
+          .select('id, day, body, created_at, read_at')
+          .eq('athlete_routine_id', assignment.id)
+          .eq('week', selected.week)
+          .is('feedback_id', null)
+          .is('kind', null)
+          .or(`day.eq.${selected.day},day.is.null`)
+          .order('created_at', { ascending: true })
+      : Promise.resolve({ data: [] }),
     routineIds.length
       ? supabase
           .from('sets_log')
@@ -109,13 +127,24 @@ export default async function AthleteReviewsPage({
       ? supabase.from('exercise_feedback').select('week, day, exercise_id').eq('athlete_routine_id', assignment.id).eq('reason', 'not_done')
       : Promise.resolve({ data: [] }),
   ])
+  const urlByPath = signedUrlMap(signed)
   const notDoneKeys = new Set((notDoneRows ?? []).map(f => `${f.week}-${f.day}-${f.exercise_id}`))
 
-  const substituteIds = [...new Set((loggedSets ?? []).map(s => s.substituted_exercise_id).filter((id): id is string => !!id))]
-  const { data: substitutes } = substituteIds.length
-    ? await supabase.from('exercises').select('id, name').in('id', substituteIds)
+  // Sesión elegida en el calendario: lo pautado y lo registrado ese día
+  const selectedPlan = selected && currentStructure ? scheduleForWeek(currentStructure, selected.week).find(d => d.day === selected.day) : undefined
+  const sessionSets = selected ? (allSets ?? []).filter(s => s.week === selected.week && s.day === selected.day) : []
+
+  // Un solo pedido de nombres: reemplazos de las observaciones + ejercicios de la sesión elegida
+  const nameIds = [...new Set([
+    ...(loggedSets ?? []).map(s => s.substituted_exercise_id as string | null),
+    ...(selectedPlan?.exercises.map(e => e.exercise_id) ?? []),
+    ...sessionSets.flatMap(s => [s.exercise_id as string, s.substituted_exercise_id as string | null]),
+  ].filter((id): id is string => !!id))]
+  const { data: exerciseNames } = nameIds.length
+    ? await supabase.from('exercises').select('id, name').in('id', nameIds)
     : { data: [] }
-  const substituteName = new Map((substitutes ?? []).map(e => [e.id as string, e.name as string]))
+  const nameOf = new Map((exerciseNames ?? []).map(e => [e.id as string, e.name as string]))
+  const substituteName = nameOf
   const structureByRoutine = new Map(
     (routineRows ?? []).map(r => [r.id as string, (r.structure as RoutineStructure | null) ?? null])
   )
@@ -138,12 +167,6 @@ export default async function AthleteReviewsPage({
     return [`${ex.sets} × ${volume}`, load].filter(Boolean).join(' · ')
   }
 
-  const { data: skippedRows } = await supabase
-    .from('skipped_days')
-    .select('id, week, day, reason, created_at, reviewed_at')
-    .eq('athlete_id', athleteId)
-    .order('created_at', { ascending: false })
-    .limit(50)
   const skippedItems: SkippedDayItem[] = (skippedRows ?? [])
     .filter(s =>
       selected
@@ -284,16 +307,6 @@ export default async function AthleteReviewsPage({
   }
 
   // Sesión elegida: lo pautado contra lo que registró, ejercicio por ejercicio
-  const selectedPlan = selected && currentStructure ? scheduleForWeek(currentStructure, selected.week).find(d => d.day === selected.day) : undefined
-  const sessionSets = selected ? (allSets ?? []).filter(s => s.week === selected.week && s.day === selected.day) : []
-  const sessionIds = [...new Set([
-    ...(selectedPlan?.exercises.map(e => e.exercise_id) ?? []),
-    ...sessionSets.flatMap(s => [s.exercise_id as string, s.substituted_exercise_id as string | null]),
-  ].filter((id): id is string => !!id))]
-  const { data: sessionNames } = sessionIds.length
-    ? await supabase.from('exercises').select('id, name').in('id', sessionIds)
-    : { data: [] }
-  const nameOf = new Map((sessionNames ?? []).map(e => [e.id as string, e.name as string]))
   const sessionRows = (selectedPlan?.exercises ?? []).map((ex, i) => {
     const logged = sessionSets.filter(s => s.exercise_id === ex.exercise_id).map(s => ({ ...s, weight_kg: Number(s.weight_kg) }))
     const substitute = logged.find(s => s.substituted_exercise_id)?.substituted_exercise_id as string | undefined
@@ -311,17 +324,6 @@ export default async function AthleteReviewsPage({
   const selectedReal = selected ? realDay(selected.week, selected.day) : null
   const extraIds =[...new Set(sessionSets.map(s => s.exercise_id as string))].filter(id => !selectedPlan?.exercises.some(e => e.exercise_id === id))
 
-  const { data: sentRows } = selected && assignment
-    ? await supabase
-        .from('coach_messages')
-        .select('id, day, body, created_at, read_at')
-        .eq('athlete_routine_id', assignment.id)
-        .eq('week', selected.week)
-        .is('feedback_id', null)
-        .is('kind', null)
-        .or(`day.eq.${selected.day},day.is.null`)
-        .order('created_at', { ascending: true })
-    : { data: [] }
   const sentMessages = (sentRows ?? []).map(m => ({
     id: m.id as string,
     day: m.day as number | null,

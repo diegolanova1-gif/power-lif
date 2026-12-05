@@ -48,48 +48,48 @@ export default async function AthleteLayout({
     }
   )
 
-  const { data: { user } } = await supabase.auth.getUser()
+  const { data: claimsData } = await supabase.auth.getClaims()
+  const userId = claimsData?.claims?.sub
 
-  if (!user) {
+  if (!userId) {
     redirect('/login')
-  }
-
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('role, full_name, avatar_url, created_at')
-    .eq('id', user.id)
-    .single()
-
-  if (!profile || profile.role !== 'athlete') {
-    redirect('/coach')
   }
 
   // Bail out immediately for everyone except the one athlete it's for —
   // the query (and the message text) never run/reach anyone else.
-  let showPersonalNotice = false
-  if (user.id === PERSONAL_NOTICE.athleteId) {
-    const { data: dismissed } = await supabase
-      .from('athlete_notices')
+  const isPersonalNoticeAthlete = userId === PERSONAL_NOTICE.athleteId
+  const [{ data: profile }, { data: dismissed }, { data: profileDetails }, { count: unreadMessages }] = await Promise.all([
+    supabase
+      .from('profiles')
+      .select('role, full_name, avatar_url, created_at')
+      .eq('id', userId)
+      .single(),
+    isPersonalNoticeAthlete
+      ? supabase
+          .from('athlete_notices')
+          .select('athlete_id')
+          .eq('athlete_id', userId)
+          .eq('notice_key', PERSONAL_NOTICE.key)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+    // Sin perfil cargado todavía: se le pide completarlo al ingresar
+    supabase
+      .from('athlete_profile')
       .select('athlete_id')
-      .eq('athlete_id', user.id)
-      .eq('notice_key', PERSONAL_NOTICE.key)
-      .maybeSingle()
-    showPersonalNotice = !dismissed
+      .eq('athlete_id', userId)
+      .maybeSingle(),
+    supabase
+      .from('coach_messages')
+      .select('id', { count: 'exact', head: true })
+      .eq('athlete_id', userId)
+      .is('read_at', null),
+  ])
+
+  if (!profile || profile.role !== 'athlete') {
+    redirect('/coach')
   }
-
-  // Sin perfil cargado todavía: se le pide completarlo al ingresar
-  const { data: profileDetails } = await supabase
-    .from('athlete_profile')
-    .select('athlete_id')
-    .eq('athlete_id', user.id)
-    .maybeSingle()
+  const showPersonalNotice = isPersonalNoticeAthlete && !dismissed
   const needsProfile = !profileDetails
-
-  const { count: unreadMessages } = await supabase
-    .from('coach_messages')
-    .select('id', { count: 'exact', head: true })
-    .eq('athlete_id', user.id)
-    .is('read_at', null)
   const isExistingAthlete = !!profile.created_at && new Date(profile.created_at) < PROFILE_RENEWAL_CUTOFF
 
   const navigation = [

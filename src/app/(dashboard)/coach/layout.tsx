@@ -33,34 +33,34 @@ export default async function DashboardLayout({
     }
   )
 
-  const { data: { user } } = await supabase.auth.getUser()
+  const { data: claimsData } = await supabase.auth.getClaims()
+  const claims = claimsData?.claims
 
-  if (!user) {
+  if (!claims?.sub) {
     redirect('/login')
   }
+  const user = { id: claims.sub, email: claims.email as string | undefined }
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('role, full_name, avatar_url, is_admin, current_period_end')
-    .eq('id', user.id)
-    .single()
+  // RLS scopes the counts and notices to the coach's athletes
+  const [{ data: profile }, { count: pendingFeedback }, { count: pendingSkipped }, { data: deletionNotices }] = await Promise.all([
+    supabase
+      .from('profiles')
+      .select('role, full_name, avatar_url, is_admin, current_period_end')
+      .eq('id', user.id)
+      .single(),
+    supabase.from('exercise_feedback').select('id', { count: 'exact', head: true }).is('reviewed_at', null),
+    supabase.from('skipped_days').select('id', { count: 'exact', head: true }).is('reviewed_at', null),
+    supabase
+      .from('account_deletions')
+      .select('id, deleted_user_name, deleted_user_role, deleted_at')
+      .is('seen_at', null)
+      .order('deleted_at', { ascending: false }),
+  ])
 
   if (!profile || profile.role !== 'coach') {
     redirect('/athlete')
   }
-
-  // RLS scopes this to the coach's athletes
-  const [{ count: pendingFeedback }, { count: pendingSkipped }] = await Promise.all([
-    supabase.from('exercise_feedback').select('id', { count: 'exact', head: true }).is('reviewed_at', null),
-    supabase.from('skipped_days').select('id', { count: 'exact', head: true }).is('reviewed_at', null),
-  ])
   const pendingReviews = (pendingFeedback ?? 0) + (pendingSkipped ?? 0)
-
-  const { data: deletionNotices } = await supabase
-    .from('account_deletions')
-    .select('id, deleted_user_name, deleted_user_role, deleted_at')
-    .is('seen_at', null)
-    .order('deleted_at', { ascending: false })
 
   const navigation = [
     { name: 'Dashboard', href: '/coach', icon: LayoutDashboard },
