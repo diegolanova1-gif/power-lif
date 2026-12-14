@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { createClient } from '@/lib/supabase/client'
 import { createExercise } from '@/actions/exercises'
-import { formatDuration } from '@/lib/validations/routine'
+import { formatDuration, formatReps, targetRepsForSet } from '@/lib/validations/routine'
 import { cn } from '@/lib/utils'
 import { sanitizeWeight } from '@/lib/weight-input'
 
@@ -20,6 +20,8 @@ export interface Prescription {
   /** Ejercicios de tiempo (plancha, cardio...) traen duration_seconds en vez de reps */
   reps?: number
   reps_max?: number
+  /** Reps distintas por serie, ej. [12, 10, 8] */
+  reps_per_set?: number[]
   duration_seconds?: number
   load_type?: 'kg' | 'percent'
   load_value?: number
@@ -119,7 +121,8 @@ export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, las
         : null
   const suggestedKg = coachKg ?? lastWeight
   const isTimed = p.duration_seconds !== undefined
-  const repsLabel = p.reps !== undefined && p.reps_max && p.reps_max > p.reps ? `${p.reps}-${p.reps_max}` : String(p.reps ?? '')
+  const repsLabel = formatReps(p)
+  const perSet = !isTimed && !!p.reps_per_set?.length
 
   const isDone = logged.length > 0
   // Todas las series cargadas = hecho, aunque alguna haya quedado corta de
@@ -130,8 +133,8 @@ export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, las
   function openEditor() {
     const base = isDone
       ? logged.map(s => ({ reps: s.reps !== null ? String(s.reps) : '', duration: s.duration_seconds ? String(s.duration_seconds) : '', weight: String(s.weight_kg), done: true }))
-      : Array.from({ length: p.sets }, () => ({
-          reps: p.reps !== undefined ? String(p.reps) : '',
+      : Array.from({ length: p.sets }, (_, i) => ({
+          reps: p.reps !== undefined || perSet ? String(targetRepsForSet(p, i)) : '',
           duration: p.duration_seconds !== undefined ? String(p.duration_seconds) : '',
           weight: suggestedKg !== null ? String(suggestedKg) : '',
           done: true,
@@ -165,7 +168,7 @@ export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, las
     if (sets.length < p.sets) return
     const met = isTimed
       ? sets.every(s => (s.duration_seconds ?? 0) >= (p.duration_seconds ?? 0) && (coachKg === null || s.weight_kg >= coachKg))
-      : sets.every(s => (s.reps ?? 0) >= (p.reps ?? 0) && (coachKg === null || s.weight_kg >= coachKg))
+      : sets.every((s, i) => (s.reps ?? 0) >= targetRepsForSet(p, i) && (coachKg === null || s.weight_kg >= coachKg))
     if (met) return
     const { data: existing } = await supabase.from('exercise_feedback').select('id').match(key).maybeSingle()
     if (existing) return
@@ -477,7 +480,10 @@ export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, las
                 </button>
                 <div className="w-14 shrink-0 pb-2 text-sm font-medium text-muted-foreground">Serie {i + 1}</div>
                 <div className="flex-1 space-y-1">
-                  <Label className="text-xs text-muted-foreground">{isTimed ? 'Duración (seg)' : 'Reps'}</Label>
+                  <Label className="text-xs text-muted-foreground">
+                    {isTimed ? 'Duración (seg)' : 'Reps'}
+                    {perSet && i < p.sets && <span className="text-muted-foreground/70"> · obj. {targetRepsForSet(p, i)}</span>}
+                  </Label>
                   {isTimed ? (
                     <Input inputMode="numeric" value={row.duration} onChange={e => updateRow(i, { duration: e.target.value })} disabled={!row.done} />
                   ) : (

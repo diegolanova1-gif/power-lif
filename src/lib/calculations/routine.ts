@@ -1,4 +1,4 @@
-import type { RoutineStructure } from '@/lib/validations/routine'
+import { totalPrescribedReps, type RoutineStructure } from '@/lib/validations/routine'
 
 export type LiftCategory = 'squat' | 'bench' | 'deadlift' | 'accessory' | 'olympic' | 'other'
 
@@ -48,7 +48,7 @@ export function summarizeRoutine(
     setsByCategory[category in setsByCategory ? category : 'other'] += ex.sets
     if (ex.load_type === 'kg' && ex.load_value !== undefined) {
       hasKgLoads = true
-      tonnage += ex.load_value * ex.reps * ex.sets
+      tonnage += ex.load_value * totalPrescribedReps(ex)
     }
   }
 
@@ -59,7 +59,7 @@ export function summarizeRoutine(
     deloadWeeks: structure.deload_weeks ?? [],
     exerciseCount: new Set(exercises.map(e => e.exercise_id)).size,
     weeklySets: exercises.reduce((sum, e) => sum + e.sets, 0),
-    weeklyReps: exercises.reduce((sum, e) => sum + e.sets * e.reps, 0),
+    weeklyReps: exercises.reduce((sum, e) => sum + totalPrescribedReps(e), 0),
     setsByCategory,
     weeklyTonnageKg: hasKgLoads ? Math.round(tonnage) : null,
     avgPercentRM: average(

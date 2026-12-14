@@ -6,6 +6,8 @@ export const routineExerciseSchema = z.object({
   sets: z.number().int().min(1).max(20),
   reps: z.number().int().min(1).max(50).optional(),
   reps_max: z.number().int().min(1).max(100).optional(), // rep range, e.g. 8-12
+  // Reps distintas por serie, e.g. [12, 10, 8]; `reps` queda = primera serie (compatibilidad)
+  reps_per_set: z.array(z.number().int().min(1).max(50)).min(1).max(20).optional(),
   duration_seconds: z.number().int().min(1).max(3600).optional(), // for planks, carries, cardio, etc.
   intensity: z.string().optional(), // display text, e.g. "100 kg" or "75% RM"
   load_type: z.enum(['kg', 'percent']).optional(),
@@ -18,6 +20,9 @@ export const routineExerciseSchema = z.object({
 }).refine(e => e.reps !== undefined || e.duration_seconds !== undefined, {
   message: 'Definí repeticiones o duración',
   path: ['reps'],
+}).refine(e => e.reps_per_set === undefined || e.reps_per_set.length === e.sets, {
+  message: 'Las reps por serie tienen que coincidir con la cantidad de series',
+  path: ['reps_per_set'],
 })
 
 export const routineGroupSchema = z.object({
@@ -98,9 +103,21 @@ export const ROUTINE_GOALS: Record<NonNullable<RoutineStructure['goal']>, string
   general: 'General / Salud',
 }
 
-export function formatReps(e: { reps?: number; reps_max?: number }) {
+/** "10", rango "8-12" o por serie "12/10/8" */
+export function formatReps(e: { reps?: number; reps_max?: number; reps_per_set?: number[] }) {
+  if (e.reps_per_set?.length) return e.reps_per_set.join('/')
   if (e.reps === undefined) return ''
   return e.reps_max && e.reps_max > e.reps ? `${e.reps}-${e.reps_max}` : String(e.reps)
+}
+
+/** Reps pedidas en la serie `index` (0 = primera); usa reps_per_set si existe */
+export function targetRepsForSet(e: { reps?: number; reps_per_set?: number[] }, index: number) {
+  return e.reps_per_set?.[index] ?? e.reps_per_set?.at(-1) ?? e.reps ?? 0
+}
+
+/** Total de reps pedidas en todas las series */
+export function totalPrescribedReps(e: { sets: number; reps?: number; reps_per_set?: number[] }) {
+  return e.reps_per_set?.length ? e.reps_per_set.reduce((a, b) => a + b, 0) : e.sets * (e.reps ?? 0)
 }
 
 /** 90 -> "1:30", 45 -> "45s" */

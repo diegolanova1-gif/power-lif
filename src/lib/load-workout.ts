@@ -92,6 +92,7 @@ export async function loadWorkout(supabase: { auth: any; from: any }): Promise<W
           sets: e.sets,
           reps: e.reps,
           reps_max: e.reps_max,
+          reps_per_set: e.reps_per_set,
           duration_seconds: e.duration_seconds,
           load_type: e.load_type,
           load_value: e.load_value,

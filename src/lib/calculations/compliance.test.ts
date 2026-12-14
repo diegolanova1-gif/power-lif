@@ -120,3 +120,15 @@ describe('repsShortfall', () => {
     expect(repsShortfall(timed, [timedSet(30, 10), timedSet(30, 10)])).toBe(false)
   })
 })
+
+describe('repsShortfall con reps por serie', () => {
+  const p = { sets: 3, reps: 12, reps_per_set: [12, 10, 8] }
+
+  it('no marca falta si cada serie cumple su objetivo', () => {
+    expect(repsShortfall(p, [set(12, 50), set(10, 55), set(8, 60)])).toBe(false)
+  })
+
+  it('marca falta si una serie no llega a su objetivo', () => {
+    expect(repsShortfall(p, [set(12, 50), set(9, 55), set(8, 60)])).toBe(true)
+  })
+})

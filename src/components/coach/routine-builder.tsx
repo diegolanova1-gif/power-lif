@@ -20,7 +20,7 @@ import { ExerciseCombobox } from '@/components/coach/exercise-combobox'
 import { WEEKDAYS, weekdayName } from '@/lib/weekdays'
 import { cn } from '@/lib/utils'
 import { blockNonNumericKey } from '@/lib/weight-input'
-import { routineStructureSchema, formatReps, scheduleForWeek, ROUTINE_GOALS, groupTitle, type RoutineStructure, type RoutineGroup } from '@/lib/validations/routine'
+import { routineStructureSchema, scheduleForWeek, ROUTINE_GOALS, groupTitle, type RoutineStructure, type RoutineGroup } from '@/lib/validations/routine'
 import { NewExerciseDialog } from '@/components/coach/new-exercise-dialog'
 import { RoutineStartPicker, type RoutineTemplate, type StartChoice } from '@/components/coach/routine-start-picker'
 
@@ -45,8 +45,10 @@ export interface ExerciseOption {
 interface BuilderExercise {
   exercise_id: string
   sets: number
-  /** "8" or a range "8-12" — ignored when isTimed */
-  repsText: string
+  /** Reps de cada serie (una entrada por serie) — ignorado si isTimed */
+  repsPerSet: string[]
+  /** Tope de rango de rutinas viejas ("8-12"); se descarta al editar las reps */
+  repsMax?: number
   /** Planks, carries, cardio, etc.: measured in seconds instead of reps */
   isTimed?: boolean
   duration_seconds?: number
@@ -111,17 +113,12 @@ function guessCategory(exerciseName: string): CreateExerciseInput['category'] {
   return 'accessory'
 }
 
-const emptyExercise = (loadType: LoadType = 'kg'): BuilderExercise => ({ exercise_id: '', sets: 3, repsText: '10', isTimed: false, load_type: loadType })
+const emptyExercise = (loadType: LoadType = 'kg'): BuilderExercise => ({ exercise_id: '', sets: 3, repsPerSet: ['10', '10', '10'], isTimed: false, load_type: loadType })
 
-// "8" → {reps: 8}; "8-12" / "8 a 12" → {reps: 8, reps_max: 12}
-function parseReps(text: string): { reps: number; reps_max?: number } | null {
-  const match = text.trim().match(/^(\d+)(?:\s*(?:-|–|a)\s*(\d+))?$/i)
-  if (!match) return null
-  const reps = Number(match[1])
-  const max = match[2] ? Number(match[2]) : undefined
-  if (max !== undefined && max < reps) return null
-  return max && max > reps ? { reps, reps_max: max } : { reps }
-}
+// Ajusta la lista de reps por serie a `n` series (las nuevas copian la última)
+const resizeRepsPerSet = (list: string[], n: number) => Array.from({ length: n }, (_, i) => list[i] ?? list.at(-1) ?? '')
+
+const isValidSetReps = (v: string) => /^\d+$/.test(v.trim()) && Number(v) >= 1 && Number(v) <= 50
 
 function toBuilderDays(schedule: RoutineStructure['schedule']): BuilderDay[] {
   return schedule.map(d => ({
@@ -132,7 +129,10 @@ function toBuilderDays(schedule: RoutineStructure['schedule']): BuilderDay[] {
       .map(e => ({
         exercise_id: e.exercise_id,
         sets: e.sets,
-        repsText: formatReps(e),
+        repsPerSet: e.reps_per_set?.length
+          ? resizeRepsPerSet(e.reps_per_set.map(String), e.sets)
+          : Array.from({ length: e.sets }, () => String(e.reps ?? 10)),
+        repsMax: e.reps_max && e.reps !== undefined && e.reps_max > e.reps ? e.reps_max : undefined,
         isTimed: e.duration_seconds !== undefined,
         duration_seconds: e.duration_seconds,
         ...parseLoad(e),
@@ -152,6 +152,13 @@ function toBuilderWeeks(structure: RoutineStructure): BuilderDay[][] {
   return Array.from({ length: structure.weeks || 1 }, (_, i) => toBuilderDays(scheduleForWeek(structure, i + 1)))
 }
 
+// Reps por serie: si todas son iguales se guarda como reps simples (con el rango viejo si no se tocó)
+function repsFields(ex: BuilderExercise): { reps: number; reps_max?: number; reps_per_set?: number[] } {
+  const list = ex.repsPerSet.map(Number)
+  if (!list.every(r => r === list[0])) return { reps: list[0], reps_per_set: list }
+  return ex.repsMax && ex.repsMax > list[0] ? { reps: list[0], reps_max: ex.repsMax } : { reps: list[0] }
+}
+
 function toStructureSchedule(days: BuilderDay[]): RoutineStructure['schedule'] {
   return sortDays(days).map(d => ({
     day: d.day,
@@ -159,7 +166,7 @@ function toStructureSchedule(days: BuilderDay[]): RoutineStructure['schedule'] {
     exercises: d.exercises.map((ex, order) => ({
       exercise_id: ex.exercise_id,
       sets: ex.sets,
-      ...(ex.isTimed ? { duration_seconds: ex.duration_seconds! } : parseReps(ex.repsText)!),
+      ...(ex.isTimed ? { duration_seconds: ex.duration_seconds! } : repsFields(ex)),
       // intensity = readable text the athlete pages display
       ...(ex.load_value !== undefined && {
         load_type: ex.load_type,
@@ -393,7 +400,18 @@ export function RoutineBuilder({ exercises: initialExercises, routine, athlete, 
     setSchedule(prev =>
       prev.map((d, i) =>
         i === dayIndex
-          ? { ...d, exercises: d.exercises.map((e, j) => (j === exIndex ? { ...e, ...patch } : e)) }
+          ? {
+              ...d,
+              exercises: d.exercises.map((e, j) => {
+                if (j !== exIndex) return e
+                const next = { ...e, ...patch }
+                // Cambió la cantidad de series: acompaña la lista de reps por serie
+                if (patch.sets !== undefined && patch.sets >= 1 && patch.sets <= 20) {
+                  next.repsPerSet = resizeRepsPerSet(next.repsPerSet, patch.sets)
+                }
+                return next
+              }),
+            }
           : d
       )
     )
@@ -456,10 +474,12 @@ export function RoutineBuilder({ exercises: initialExercises, routine, athlete, 
         toast.error(`El % de RM no puede superar 110%${where}`)
         return
       }
-      const badReps = all.find(ex => !ex.isTimed && !parseReps(ex.repsText))
-      if (badReps) {
+      const badPerSet = all.find(
+        ex => !ex.isTimed && (ex.repsPerSet.length !== ex.sets || !ex.repsPerSet.every(isValidSetReps))
+      )
+      if (badPerSet) {
         setCurrentWeek(w)
-        toast.error(`Reps "${badReps.repsText}" no válidas${where}: escribe un número (10) o un rango (8-12)`)
+        toast.error(`Completá las reps de cada serie con un número de 1 a 50${where}`)
         return
       }
       const badDuration = all.find(ex => ex.isTimed && !(ex.duration_seconds! > 0))
@@ -889,29 +909,19 @@ export function RoutineBuilder({ exercises: initialExercises, routine, athlete, 
                         onChange={e => updateExercise(dayIndex, exIndex, { duration_seconds: parseOptionalNumber(e.target.value) })}
                       />
                     ) : (
-                      <div className="flex items-center gap-1">
-                        <Input
-                          type="number" inputMode="numeric" min={1} max={100} placeholder="8"
-                          className="w-16 text-center"
-                          value={ex.repsText.split('-')[0] || ''}
-                          onChange={e => {
-                            const min = e.target.value.replace(/\D/g, '')
-                            const max = ex.repsText.split('-')[1] || ''
-                            updateExercise(dayIndex, exIndex, { repsText: max ? `${min}-${max}` : min })
-                          }}
-                        />
-                        <span className="text-muted-foreground text-sm">-</span>
-                        <Input
-                          type="number" inputMode="numeric" min={1} max={100} placeholder="12"
-                          className="w-16 text-center"
-                          value={ex.repsText.split('-')[1] || ''}
-                          onChange={e => {
-                            const max = e.target.value.replace(/\D/g, '')
-                            const min = ex.repsText.split('-')[0] || ''
-                            updateExercise(dayIndex, exIndex, { repsText: max ? `${min}-${max}` : min })
-                          }}
-                        />
-                      </div>
+                      // Atajo: escribir acá completa todas las series con el mismo número
+                      <Input
+                        type="number" inputMode="numeric" min={1} max={50}
+                        aria-label="Reps para todas las series"
+                        placeholder={ex.repsPerSet.every(r => r === ex.repsPerSet[0]) ? 'todas' : 'varía'}
+                        className="text-center"
+                        value={ex.repsPerSet.every(r => r === ex.repsPerSet[0]) ? ex.repsPerSet[0] : ''}
+                        onChange={e => {
+                          const reps = e.target.value.replace(/\D/g, '').slice(0, 2)
+                          const n = ex.sets >= 1 && ex.sets <= 20 ? ex.sets : ex.repsPerSet.length
+                          updateExercise(dayIndex, exIndex, { repsPerSet: Array.from({ length: n }, () => reps), repsMax: undefined })
+                        }}
+                      />
                     )}
                   </div>
                   <div className="col-span-2 space-y-1 sm:col-span-1">
@@ -951,6 +961,34 @@ export function RoutineBuilder({ exercises: initialExercises, routine, athlete, 
                     <RestInput value={ex.rest_seconds} onChange={rest_seconds => updateExercise(dayIndex, exIndex, { rest_seconds })} />
                   </div>
                 </div>
+                {!ex.isTimed && (
+                  <div className="mt-3 rounded-md border bg-muted/30 p-2 animate-in fade-in slide-in-from-top-1 duration-200">
+                    <Label className="text-xs text-muted-foreground">
+                      Reps de cada serie
+                      {ex.repsMax && <span className="font-normal text-muted-foreground/80"> · rango anterior {ex.repsPerSet[0]}-{ex.repsMax} (se mantiene si no lo cambiás)</span>}
+                    </Label>
+                    <div className="mt-1.5 flex flex-wrap gap-2">
+                      {ex.repsPerSet.map((value, setIndex) => (
+                        <div key={setIndex} className="flex flex-col items-center gap-0.5">
+                          <span className="text-[11px] text-muted-foreground">S{setIndex + 1}</span>
+                          <Input
+                            type="number" inputMode="numeric" min={1} max={50}
+                            aria-label={`Reps de la serie ${setIndex + 1}`}
+                            className={cn('h-9 w-14 px-1 text-center', value && !isValidSetReps(value) && 'border-destructive')}
+                            value={value}
+                            onChange={e => {
+                              const reps = e.target.value.replace(/\D/g, '').slice(0, 2)
+                              updateExercise(dayIndex, exIndex, {
+                                repsPerSet: ex.repsPerSet.map((r, k) => (k === setIndex ? reps : r)),
+                                repsMax: undefined,
+                              })
+                            }}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <div className="mt-2 space-y-1">
                   <Label className="text-xs text-muted-foreground">Nota para el alumno <span className="text-muted-foreground">(opcional, ej: "codos pegados al cuerpo")</span></Label>
                   <NoteInput
