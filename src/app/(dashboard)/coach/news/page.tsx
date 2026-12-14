@@ -2,10 +2,11 @@ import { createClient } from '@/lib/supabase/server'
 import { getCoachNews } from '@/lib/server/alerts'
 import { NewsAutoRefresh, NewsRow } from '@/components/coach/news-ticker'
 import { Newspaper } from 'lucide-react'
+import { requireUser } from '@/lib/supabase/require-user'
 
 export default async function CoachNewsPage() {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await requireUser(supabase)
   const news = user ? await getCoachNews(supabase as any, user.id) : []
 
   return (

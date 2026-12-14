@@ -1,18 +1,19 @@
 import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { RoutineBuilder } from '@/components/coach/routine-builder'
+import { requireUser } from '@/lib/supabase/require-user'
 
 export default async function EditRoutinePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await requireUser(supabase)
 
   const [{ data: routine }, { data: exercises }] = await Promise.all([
     supabase
       .from('routines')
       .select('id, name, description, structure')
       .eq('id', id)
-      .eq('coach_id', user?.id ?? '')
+      .eq('coach_id', user.id)
       .maybeSingle(),
     supabase
       .from('exercises')

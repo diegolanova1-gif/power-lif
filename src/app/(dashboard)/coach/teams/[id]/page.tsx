@@ -6,12 +6,13 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { DeleteTeamButton, TeamMembersEditor } from '@/components/coach/team-dialogs'
 import { TeamLeaderboard } from '@/components/team-leaderboard'
 import { TeamRankingPanel } from '@/components/coach/team-ranking-panel'
+import { requireUser } from '@/lib/supabase/require-user'
 
 export default async function TeamDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  const coachId = user?.id ?? ''
+  const user = await requireUser(supabase)
+  const coachId = user.id
 
   const [{ data: team }, { data: links }, { data: exercises }, { data: rankings }] = await Promise.all([
     supabase.from('teams').select('id, name, lead_exercise_id, team_members(athlete_id)').eq('id', id).eq('coach_id', coachId).maybeSingle(),

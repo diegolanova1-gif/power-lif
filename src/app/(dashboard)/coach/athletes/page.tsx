@@ -1,15 +1,15 @@
 import { createClient } from '@/lib/supabase/server'
 import { AthletesList, type AthleteRow } from '@/components/coach/athletes-list'
 import type { PlanId } from '@/lib/contact'
+import { requireUser } from '@/lib/supabase/require-user'
 
 export default async function AthletesPage() {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return null
+  const user = await requireUser(supabase)
 
   const [
     { data: profile },
-    { data: coachAthletes },
+    { data: coachAthletes, error: coachAthletesError },
   ] = await Promise.all([
     supabase
       .from('profiles')
@@ -30,6 +30,9 @@ export default async function AthletesPage() {
       `)
       .eq('coach_id', user.id),
   ])
+
+  // Nunca mostrar la lista vacía si en realidad no se pudo leer
+  if (coachAthletesError) throw new Error(`No se pudieron cargar tus alumnos: ${coachAthletesError.message}`)
 
   const athleteIds = coachAthletes?.map((d: any) => d.profiles?.id).filter(Boolean) || []
 

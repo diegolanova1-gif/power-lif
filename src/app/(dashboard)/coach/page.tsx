@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Users, Plus, ChevronRight } from 'lucide-react'
 import { getCoachNews } from '@/lib/server/alerts'
 import { NewsTicker } from '@/components/coach/news-ticker'
+import { requireUser } from '@/lib/supabase/require-user'
 
 export default async function CoachDashboard() {
   const cookieStore = await cookies()
@@ -20,14 +21,16 @@ export default async function CoachDashboard() {
     }
   )
 
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await requireUser(supabase)
 
-  const coachId = user?.id || ''
+  const coachId = user.id
 
-  const { data: athletes } = await supabase
+  const { data: athletes, error: athletesError } = await supabase
     .from('coach_athletes')
     .select('athlete_id, profiles:athlete_id(full_name, avatar_url)')
     .eq('coach_id', coachId)
+  // Nunca mostrar "no tenés alumnos" si en realidad no se pudieron leer
+  if (athletesError) throw new Error(`No se pudieron cargar tus alumnos: ${athletesError.message}`)
 
   const athleteIds = (athletes ?? []).map((a: any) => a.athlete_id as string)
 

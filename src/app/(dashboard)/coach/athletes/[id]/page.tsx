@@ -19,6 +19,7 @@ import { getStreakAndAchievements } from '@/lib/server/achievements'
 import { StreakAchievements } from '@/components/athlete/streak-achievements'
 import { AthleteActions } from '@/components/coach/athlete-actions'
 import { PausedRoutines, type PausedRoutine } from '@/components/coach/paused-routines'
+import { requireUser } from '@/lib/supabase/require-user'
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
@@ -44,12 +45,12 @@ export default async function AthleteFollowUpPage({
   const { id } = await params
   const query = await searchParams
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await requireUser(supabase)
 
   const { data: link } = await supabase
     .from('coach_athletes')
     .select('profiles:athlete_id(id, full_name, email)')
-    .eq('coach_id', user?.id ?? '')
+    .eq('coach_id', user.id)
     .eq('athlete_id', id)
     .maybeSingle()
   const athlete = link?.profiles as unknown as { id: string; full_name: string | null; email: string | null } | null

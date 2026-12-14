@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { loadProgress } from '@/lib/load-progress'
 import { ProgressView } from '@/components/athlete/progress-view'
 import { AthleteAnalytics } from '@/components/coach/athlete-analytics'
+import { requireUser } from '@/lib/supabase/require-user'
 
 export default async function AthleteProgressPage() {
   const supabase = await createClient()
@@ -15,7 +16,7 @@ export default async function AthleteProgressPage() {
     )
   }
 
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await requireUser(supabase)
 
   return (
     <div className="flex flex-col gap-10">

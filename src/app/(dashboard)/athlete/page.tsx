@@ -5,6 +5,7 @@ import { Dumbbell, ArrowRight, ChevronRight, CheckCircle } from 'lucide-react'
 import { weekdayName } from '@/lib/weekdays'
 import { formatReps, scheduleForWeek } from '@/lib/validations/routine'
 import { isDayDone, nextDayIndex, plannedDays } from '@/lib/next-day'
+import { requireUser } from '@/lib/supabase/require-user'
 
 const CATEGORY_LABELS: Record<string, string> = {
   squat: 'Sentadilla',
@@ -17,8 +18,7 @@ const CATEGORY_LABELS: Record<string, string> = {
 
 export default async function AthleteTodayPage() {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return null
+  const user = await requireUser(supabase)
 
   const { data: routine } = await supabase
     .from('athlete_routines')

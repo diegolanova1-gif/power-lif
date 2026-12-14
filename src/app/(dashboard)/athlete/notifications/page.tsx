@@ -2,15 +2,16 @@ import { Bell } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { weekdayName } from '@/lib/weekdays'
 import { NotificationItem } from '@/components/athlete/notification-item'
+import { requireUser } from '@/lib/supabase/require-user'
 
 export default async function AthleteNotificationsPage() {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await requireUser(supabase)
 
   const { data: rows } = await supabase
     .from('coach_messages')
     .select('id, week, day, kind, feedback_id, body, updated_at, read_at, exercise:exercises(name)')
-    .eq('athlete_id', user?.id ?? '')
+    .eq('athlete_id', user.id)
     .order('updated_at', { ascending: false })
     .limit(100)
 

@@ -1,10 +1,10 @@
 import { createClient } from '@/lib/supabase/server'
 import { HistoryView, type HistorySession } from '@/components/athlete/history-view'
+import { requireUser } from '@/lib/supabase/require-user'
 
 export default async function AthleteHistoryPage() {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return null
+  const user = await requireUser(supabase)
 
   const { data: routine } = await supabase
     .from('athlete_routines')

@@ -1,12 +1,13 @@
 import { createClient } from '@/lib/supabase/server'
 import { RoutineBuilder } from '@/components/coach/routine-builder'
 import type { RoutineTemplate } from '@/components/coach/routine-start-picker'
+import { requireUser } from '@/lib/supabase/require-user'
 
 export default async function NewRoutinePage({ searchParams }: { searchParams: Promise<{ athlete?: string }> }) {
   const { athlete: athleteId } = await searchParams
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  const coachId = user?.id ?? ''
+  const user = await requireUser(supabase)
+  const coachId = user.id
 
   const [{ data: exercises }, { data: templates }, { data: link }] = await Promise.all([
     supabase

@@ -3,16 +3,17 @@ import { createClient } from '@/lib/supabase/server'
 import { Button } from '@/components/ui/button'
 import { BarChart, UserPlus } from 'lucide-react'
 import { AthleteAnalytics } from '@/components/coach/athlete-analytics'
+import { requireUser } from '@/lib/supabase/require-user'
 
 export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<{ athlete?: string }> }) {
   const { athlete } = await searchParams
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await requireUser(supabase)
 
   const { data: links } = await supabase
     .from('coach_athletes')
     .select('athlete_id, profiles:athlete_id(id, full_name)')
-    .eq('coach_id', user?.id ?? '')
+    .eq('coach_id', user.id)
 
   const athletes = (links ?? [])
     .map(l => l.profiles as unknown as { id: string; full_name: string | null } | null)

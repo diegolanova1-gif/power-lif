@@ -5,13 +5,14 @@ import { FileText, Plus, GitCompare } from 'lucide-react'
 import { DeleteRoutineButton } from '@/components/coach/delete-routine-button'
 import { ResumeRoutineButton } from '@/components/coach/paused-routines'
 import { ROUTINE_GOALS, type RoutineStructure } from '@/lib/validations/routine'
+import { requireUser } from '@/lib/supabase/require-user'
 
 type Athlete = { id: string; full_name: string | null }
 
 export default async function RoutinesPage() {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  const coachId = user?.id ?? ''
+  const user = await requireUser(supabase)
+  const coachId = user.id
 
   const [{ data: routines }, { data: links }] = await Promise.all([
     supabase

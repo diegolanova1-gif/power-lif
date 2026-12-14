@@ -8,6 +8,7 @@ import { summarizeRoutine, type RoutineSummary } from '@/lib/calculations/routin
 import { formatReps, type RoutineStructure } from '@/lib/validations/routine'
 import { weekdayName } from '@/lib/weekdays'
 import { cn } from '@/lib/utils'
+import { requireUser } from '@/lib/supabase/require-user'
 
 const PROGRESSION_LABELS: Record<string, string> = {
   linear: 'Lineal',
@@ -41,12 +42,12 @@ const METRICS: Metric[] = [
 export default async function CompareRoutinesPage({ searchParams }: { searchParams: Promise<{ a?: string; b?: string }> }) {
   const params = await searchParams
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await requireUser(supabase)
 
   const { data: routines } = await supabase
     .from('routines')
     .select('id, name, structure')
-    .eq('coach_id', user?.id ?? '')
+    .eq('coach_id', user.id)
     .order('name')
 
   const list = routines ?? []

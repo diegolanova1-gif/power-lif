@@ -3,15 +3,16 @@ import { Trophy, Users } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { CreateTeamDialog } from '@/components/coach/team-dialogs'
+import { requireUser } from '@/lib/supabase/require-user'
 
 export default async function TeamsPage() {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await requireUser(supabase)
 
   const { data: teams } = await supabase
     .from('teams')
     .select('id, name, created_at, team_members(count)')
-    .eq('coach_id', user?.id ?? '')
+    .eq('coach_id', user.id)
     .order('created_at', { ascending: false })
 
   return (

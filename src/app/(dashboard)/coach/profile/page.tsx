@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { CoachProfileForm, type CoachProfileData } from '@/components/coach/coach-profile-form'
 import { CoachAccountSection } from '@/components/coach/coach-account-section'
 import { ThemeSelector } from '@/components/athlete/theme-selector'
+import { requireUser } from '@/lib/supabase/require-user'
 
 const EMPTY: CoachProfileData = {
   phone: null,
@@ -16,8 +17,7 @@ const EMPTY: CoachProfileData = {
 
 export default async function CoachProfilePage() {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return null
+  const user = await requireUser(supabase)
 
   const [{ data: profile }, { data: details }] = await Promise.all([
     supabase.from('profiles').select('full_name, email').eq('id', user.id).single(),

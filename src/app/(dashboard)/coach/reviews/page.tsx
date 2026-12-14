@@ -2,13 +2,14 @@ import Link from 'next/link'
 import { CheckCircle2, ChevronRight } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { cn } from '@/lib/utils'
+import { requireUser } from '@/lib/supabase/require-user'
 
 export default async function ReviewsPage() {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await requireUser(supabase)
 
   const [{ data: links, error }, { data: feedback }, { data: skipped }] = await Promise.all([
-    supabase.from('coach_athletes').select('profiles:athlete_id(id, full_name)').eq('coach_id', user?.id ?? ''),
+    supabase.from('coach_athletes').select('profiles:athlete_id(id, full_name)').eq('coach_id', user.id),
     supabase.from('exercise_feedback').select('athlete_id').is('reviewed_at', null),
     supabase.from('skipped_days').select('athlete_id').is('reviewed_at', null),
   ])

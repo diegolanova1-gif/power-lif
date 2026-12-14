@@ -7,11 +7,12 @@ import { StreakAchievements } from '@/components/athlete/streak-achievements'
 import { getStreakAndAchievements } from '@/lib/server/achievements'
 import type { RoutineStructure } from '@/lib/validations/routine'
 import { cn } from '@/lib/utils'
+import { requireUser } from '@/lib/supabase/require-user'
 
 export default async function AthleteTeamPage({ searchParams }: { searchParams: Promise<{ team?: string }> }) {
   const { team: teamParam } = await searchParams
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await requireUser(supabase)
 
   // RLS (teams_member_select) returns only the teams this athlete belongs to
   const { data: teams } = await supabase.from('teams').select('id, name').order('name')
