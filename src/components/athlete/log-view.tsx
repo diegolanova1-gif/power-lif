@@ -52,10 +52,8 @@ export function LogView({ initialData }: LogViewProps) {
   const [lastRepsByExercise, setLastRepsByExercise] = useState<Record<string, number>>(initialData?.lastReps ?? {})
   const [skippedByKey, setSkippedByKey] = useState<Record<string, string | null>>(initialData?.skippedByKey ?? {})
   const [notDoneByKey, setNotDoneByKey] = useState<Record<string, true>>(initialData?.notDoneByKey ?? {})
-  // Fecha real elegida por día ('' = confirmó que es de hoy), para sesiones cuyo día pautado no coincide con hoy
+  // Fecha real elegida por día (sin valor = hoy), para sesiones cuyo día pautado no coincide con hoy
   const [dateAnswer, setDateAnswer] = useState<Record<string, string>>({})
-  const [datePicking, setDatePicking] = useState(false)
-  const [pickedDate, setPickedDate] = useState('')
   const [skipOpen, setSkipOpen] = useState(false)
   const [skipReason, setSkipReason] = useState('')
   const [skipSaving, setSkipSaving] = useState(false)
@@ -204,18 +202,13 @@ export function LogView({ initialData }: LogViewProps) {
   const todayKey = artDateKey()
   const todayWeekday = WEEKDAY_INDEX[new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: ART_TZ }).format(new Date())]
   const minDateKey = artDateKey(new Date(Date.now() - 14 * 24 * 60 * 60 * 1000))
-  const needsDateQuestion = !currentLogged && !isSkipped && resolvedSets === 0 && currentDay.day !== todayWeekday && !(skipKey in dateAnswer)
-  const performedOn = dateAnswer[skipKey] || undefined
-
-  function confirmPickedDate() {
-    if (!pickedDate || pickedDate > todayKey || pickedDate < minDateKey) {
-      toast.error('Elegí una fecha de los últimos 14 días')
-      return
-    }
-    setDateAnswer(prev => ({ ...prev, [skipKey]: pickedDate === todayKey ? '' : pickedDate }))
-    setDatePicking(false)
-    setPickedDate('')
-  }
+  // La fecha se pide dentro del editor, hasta que se guarda la primera serie del día
+  const asksDate = !currentLogged && !isSkipped && loggedSets === 0 && currentDay.day !== todayWeekday
+  const pickedDate = dateAnswer[skipKey] ?? todayKey
+  const performedOn = pickedDate && pickedDate !== todayKey ? pickedDate : undefined
+  const datePrompt = asksDate
+    ? { value: pickedDate, min: minDateKey, max: todayKey, onChange: (date: string) => setDateAnswer(prev => ({ ...prev, [skipKey]: date })) }
+    : undefined
 
   async function markSkipped() {
     setSkipSaving(true)
@@ -405,48 +398,18 @@ export function LogView({ initialData }: LogViewProps) {
         />
       )}
 
-      {needsDateQuestion && (
-        <div className="space-y-3 rounded-xl bg-card p-4 ring-1 ring-primary/30">
-          <p className="font-semibold text-foreground">¿Este entrenamiento es de hoy?</p>
-          <p className="text-sm text-muted-foreground">
-            Hoy es {weekdayName(todayWeekday)} y esta sesión está pautada para {weekdayName(currentDay.day)}. Si lo hiciste otro día, cargalo ahora, pero la racha solo cuenta si lo anotás el mismo día.
-          </p>
-          {datePicking ? (
-            <div className="space-y-3">
-              <input
-                type="date"
-                value={pickedDate}
-                min={minDateKey}
-                max={todayKey}
-                onChange={e => setPickedDate(e.target.value)}
-                className="h-10 w-full rounded-lg border bg-background px-3 text-sm"
-              />
-              <div className="flex gap-2">
-                <Button className="flex-1" onClick={confirmPickedDate} disabled={!pickedDate}>Confirmar fecha</Button>
-                <Button variant="outline" onClick={() => { setDatePicking(false); setPickedDate('') }}>Volver</Button>
-              </div>
-            </div>
-          ) : (
-            <div className="flex gap-2">
-              <Button className="flex-1" onClick={() => setDateAnswer(prev => ({ ...prev, [skipKey]: '' }))}>Sí, es de hoy</Button>
-              <Button className="flex-1" variant="outline" onClick={() => setDatePicking(true)}>No, es de otra fecha</Button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {skipKey in dateAnswer && dateAnswer[skipKey] && !currentLogged && (
+      {performedOn && !currentLogged && (
         <p className="text-sm text-muted-foreground">
-          Se va a registrar como entrenado el {format(new Date(`${dateAnswer[skipKey]}T12:00:00-03:00`), "EEEE d 'de' MMMM", { locale: es })}.
+          Se va a registrar como entrenado el {format(new Date(`${performedOn}T12:00:00-03:00`), "EEEE d 'de' MMMM", { locale: es })}.
         </p>
       )}
 
-      {!needsDateQuestion && (
       <div className="space-y-3">
         {exerciseBlocks(currentDay.exercises).map(block => {
           const cards = block.items.map((exercise, i) => (
             <ExerciseLogCard
               key={`${currentDay.week}-${currentDay.day}-${block.start + i}-${exercise.exercise_id}`}
+              datePrompt={datePrompt}
               prescription={exercise}
               logged={setsByKey[setsKey(currentDay.week, currentDay.day, exercise.exercise_id)] ?? []}
               e1rm={e1rmByExercise[exercise.exercise_id] ?? null}
@@ -492,7 +455,6 @@ export function LogView({ initialData }: LogViewProps) {
           )
         })}
       </div>
-      )}
     </div>
   )
 }

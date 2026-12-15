@@ -205,6 +205,7 @@ async function main() {
     }).select('id').single(), 'rutina')
     const ar = must(await db.from('athlete_routines').insert({
       athlete_id: id, routine_id: routine.id, started_at: joined, assigned_at: `${joined}T10:00:00-03:00`,
+      structure, current_week: 1, current_day: 1, status: 'active',
     }).select('id').single(), 'asignación')
 
     // Sesiones: semana de rutina w = semana calendario - start + 1
