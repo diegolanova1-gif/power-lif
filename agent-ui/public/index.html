@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Power Routine — Agents</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0e0e0f;
+      --surface: #1a1a1c;
+      --surface2: #242427;
+      --border: #2e2e32;
+      --text: #e8e8ea;
+      --muted: #6b6b72;
+      --accent: #7c6af7;
+      --accent-dim: #7c6af720;
+      --user-bg: #1e1c33;
+      --agent-bg: #1a1a1c;
+      --error: #f87171;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      overflow: hidden;
+    }
+
+    /* SIDEBAR */
+    aside {
+      width: 260px;
+      min-width: 260px;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .sidebar-header {
+      padding: 20px 16px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sidebar-header h1 {
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .sidebar-header p {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    .team-group { padding: 8px 0; }
+
+    .team-label {
+      padding: 6px 16px 4px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .agent-btn {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      width: 100%;
+      padding: 8px 16px;
+      background: none;
+      border: none;
+      cursor: pointer;
+      text-align: left;
+      transition: background 0.15s;
+    }
+
+    .agent-btn:hover { background: var(--surface2); }
+
+    .agent-btn.active {
+      background: var(--accent-dim);
+      border-left: 2px solid var(--accent);
+      padding-left: 14px;
+    }
+
+    .agent-btn .agent-name {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text);
+    }
+
+    .agent-btn.active .agent-name { color: var(--accent); }
+
+    .agent-btn .agent-model {
+      font-size: 10px;
+      color: var(--muted);
+    }
+
+    .model-sonnet { color: #7c6af7 !important; }
+    .model-haiku  { color: #4ade80 !important; }
+    .model-opus   { color: #fb923c !important; }
+
+    /* MAIN */
+    main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .chat-header {
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-height: 64px;
+    }
+
+    .chat-header-info { flex: 1; }
+
+    .chat-header-name {
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    .chat-header-desc {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 600px;
+    }
+
+    .clear-btn {
+      padding: 6px 12px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--muted);
+      font-size: 12px;
+      cursor: pointer;
+      transition: color 0.15s, border-color 0.15s;
+    }
+
+    .clear-btn:hover { color: var(--text); border-color: var(--muted); }
+
+    .empty-state {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      color: var(--muted);
+    }
+
+    .empty-state .icon { font-size: 32px; opacity: 0.4; }
+    .empty-state p { font-size: 14px; }
+
+    /* MESSAGES */
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .messages::-webkit-scrollbar { width: 4px; }
+    .messages::-webkit-scrollbar-track { background: transparent; }
+    .messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    .message {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-width: 760px;
+    }
+
+    .message.user { align-self: flex-end; align-items: flex-end; }
+    .message.assistant { align-self: flex-start; align-items: flex-start; }
+
+    .msg-label {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .msg-bubble {
+      padding: 12px 16px;
+      border-radius: 12px;
+      font-size: 14px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .message.user .msg-bubble {
+      background: var(--user-bg);
+      border: 1px solid #3d3a6e;
+      border-radius: 12px 12px 2px 12px;
+    }
+
+    .message.assistant .msg-bubble {
+      background: var(--agent-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px 12px 12px 2px;
+    }
+
+    .message.error .msg-bubble {
+      background: #1f1010;
+      border: 1px solid #5a2020;
+      color: var(--error);
+    }
+
+    .cursor {
+      display: inline-block;
+      width: 2px;
+      height: 14px;
+      background: var(--accent);
+      margin-left: 2px;
+      vertical-align: middle;
+      animation: blink 0.8s infinite;
+    }
+
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0; }
+    }
+
+    /* INPUT */
+    .input-area {
+      padding: 16px 24px 20px;
+      border-top: 1px solid var(--border);
+    }
+
+    .input-wrap {
+      display: flex;
+      gap: 10px;
+      align-items: flex-end;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      transition: border-color 0.2s;
+    }
+
+    .input-wrap:focus-within { border-color: var(--accent); }
+
+    textarea {
+      flex: 1;
+      background: none;
+      border: none;
+      outline: none;
+      color: var(--text);
+      font-size: 14px;
+      font-family: inherit;
+      resize: none;
+      min-height: 24px;
+      max-height: 160px;
+      line-height: 1.5;
+    }
+
+    textarea::placeholder { color: var(--muted); }
+
+    textarea:disabled { opacity: 0.5; }
+
+    .send-btn {
+      width: 32px;
+      height: 32px;
+      background: var(--accent);
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: opacity 0.15s;
+    }
+
+    .send-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+    .send-btn:not(:disabled):hover { opacity: 0.85; }
+
+    .send-btn svg { width: 14px; height: 14px; fill: white; }
+
+    .input-hint {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 8px;
+      padding-left: 2px;
+    }
+  </style>
+</head>
+<body>
+
+<aside>
+  <div class="sidebar-header">
+    <h1>Power Routine</h1>
+    <p>Agent Team</p>
+  </div>
+  <div id="agent-list" style="overflow-y:auto;flex:1;"></div>
+</aside>
+
+<main>
+  <div class="chat-header" id="chat-header">
+    <div class="empty-state" style="width:100%;flex-direction:row;justify-content:flex-start;gap:10px;color:var(--muted);">
+      <span>Seleccioná un agente para empezar</span>
+    </div>
+  </div>
+
+  <div id="messages-container" style="flex:1;display:flex;flex-direction:column;overflow:hidden;">
+    <div class="empty-state">
+      <div class="icon">⚡</div>
+      <p>Elegí un agente del panel izquierdo</p>
+    </div>
+  </div>
+
+  <div class="input-area">
+    <div class="input-wrap">
+      <textarea id="input" placeholder="Escribí tu mensaje..." rows="1" disabled></textarea>
+      <button class="send-btn" id="send-btn" disabled>
+        <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+      </button>
+    </div>
+    <div class="input-hint">Enter para enviar · Shift+Enter para nueva línea</div>
+  </div>
+</main>
+
+<script>
+const TEAMS = {
+  'Sistemas': ['backend-dev','frontend-dev','qa-reviewer','devops'],
+  'Producto': ['product-manager'],
+  'Negocio':  ['creative-director','content-creator','paid-ads','sales','copywriter'],
+};
+
+let agents = [];
+let current = null;
+let history = {};
+let streaming = false;
+
+function modelClass(model) {
+  if (model.includes('haiku')) return 'model-haiku';
+  if (model.includes('opus')) return 'model-opus';
+  return 'model-sonnet';
+}
+
+function modelLabel(model) {
+  if (model.includes('haiku')) return 'haiku';
+  if (model.includes('opus')) return 'opus';
+  return 'sonnet';
+}
+
+async function loadAgents() {
+  const res = await fetch('/api/agents');
+  agents = await res.json();
+  renderSidebar();
+}
+
+function renderSidebar() {
+  const list = document.getElementById('agent-list');
+  list.innerHTML = '';
+
+  for (const [team, ids] of Object.entries(TEAMS)) {
+    const group = document.createElement('div');
+    group.className = 'team-group';
+    group.innerHTML = `<div class="team-label">${team}</div>`;
+
+    for (const id of ids) {
+      const agent = agents.find(a => a.id === id);
+      if (!agent) continue;
+      const btn = document.createElement('button');
+      btn.className = 'agent-btn' + (current?.id === id ? ' active' : '');
+      btn.dataset.id = id;
+      btn.innerHTML = `
+        <span class="agent-name">${agent.name}</span>
+        <span class="agent-model ${modelClass(agent.model)}">${modelLabel(agent.model)}</span>
+      `;
+      btn.addEventListener('click', () => selectAgent(agent));
+      group.appendChild(btn);
+    }
+    list.appendChild(group);
+  }
+}
+
+function selectAgent(agent) {
+  current = agent;
+  if (!history[agent.id]) history[agent.id] = [];
+  renderSidebar();
+  renderHeader();
+  renderMessages();
+  document.getElementById('input').disabled = false;
+  document.getElementById('input').focus();
+}
+
+function renderHeader() {
+  const h = document.getElementById('chat-header');
+  if (!current) {
+    h.innerHTML = `<div style="color:var(--muted);font-size:14px;">Seleccioná un agente para empezar</div>`;
+    return;
+  }
+  h.innerHTML = `
+    <div class="chat-header-info">
+      <div class="chat-header-name">${current.name}</div>
+      <div class="chat-header-desc">${current.description}</div>
+    </div>
+    <button class="clear-btn" id="clear-btn">Limpiar chat</button>
+  `;
+  document.getElementById('clear-btn').addEventListener('click', () => {
+    history[current.id] = [];
+    renderMessages();
+  });
+}
+
+function renderMessages() {
+  const container = document.getElementById('messages-container');
+  if (!current || history[current.id].length === 0) {
+    container.innerHTML = `
+      <div class="empty-state">
+        <div class="icon">💬</div>
+        <p>Empezá la conversación con <strong style="color:var(--text)">${current?.name || ''}</strong></p>
+      </div>`;
+    return;
+  }
+
+  const msgs = document.createElement('div');
+  msgs.className = 'messages';
+  msgs.id = 'messages';
+
+  for (const msg of history[current.id]) {
+    msgs.appendChild(createBubble(msg.role, msg.content));
+  }
+  container.innerHTML = '';
+  container.appendChild(msgs);
+  scrollBottom();
+}
+
+function createBubble(role, content, id) {
+  const wrap = document.createElement('div');
+  wrap.className = `message ${role}`;
+  if (id) wrap.id = id;
+  wrap.innerHTML = `
+    <div class="msg-label">${role === 'user' ? 'Vos' : current?.name || 'Agente'}</div>
+    <div class="msg-bubble">${escapeHtml(content)}</div>
+  `;
+  return wrap;
+}
+
+function escapeHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function scrollBottom() {
+  const msgs = document.getElementById('messages');
+  if (msgs) msgs.scrollTop = msgs.scrollHeight;
+}
+
+async function sendMessage() {
+  if (streaming || !current) return;
+  const input = document.getElementById('input');
+  const text = input.value.trim();
+  if (!text) return;
+
+  input.value = '';
+  input.style.height = 'auto';
+
+  history[current.id].push({ role: 'user', content: text });
+  renderMessages();
+
+  const container = document.getElementById('messages-container');
+  let msgs = document.getElementById('messages');
+  if (!msgs) {
+    msgs = document.createElement('div');
+    msgs.className = 'messages';
+    msgs.id = 'messages';
+    container.innerHTML = '';
+    container.appendChild(msgs);
+    for (const msg of history[current.id]) {
+      msgs.appendChild(createBubble(msg.role, msg.content));
+    }
+  }
+
+  const streamId = 'stream-' + Date.now();
+  const streamWrap = document.createElement('div');
+  streamWrap.className = 'message assistant';
+  streamWrap.id = streamId;
+  streamWrap.innerHTML = `
+    <div class="msg-label">${current.name}</div>
+    <div class="msg-bubble"><span class="cursor"></span></div>
+  `;
+  msgs.appendChild(streamWrap);
+  scrollBottom();
+
+  streaming = true;
+  document.getElementById('send-btn').disabled = true;
+  input.disabled = true;
+
+  let full = '';
+  try {
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        systemPrompt: current.systemPrompt,
+        model: current.model,
+        messages: history[current.id],
+      }),
+    });
+
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.error);
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    const bubble = streamWrap.querySelector('.msg-bubble');
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const lines = decoder.decode(value).split('\n');
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue;
+        const data = line.slice(6);
+        if (data === '[DONE]') break;
+        const parsed = JSON.parse(data);
+        if (parsed.error) throw new Error(parsed.error);
+        full += parsed.text;
+        bubble.innerHTML = escapeHtml(full) + '<span class="cursor"></span>';
+        scrollBottom();
+      }
+    }
+
+    bubble.innerHTML = escapeHtml(full);
+    history[current.id].push({ role: 'assistant', content: full });
+
+  } catch (err) {
+    const bubble = streamWrap.querySelector('.msg-bubble');
+    bubble.textContent = err.message;
+    streamWrap.classList.add('error');
+  } finally {
+    streaming = false;
+    document.getElementById('send-btn').disabled = false;
+    input.disabled = false;
+    input.focus();
+  }
+}
+
+// Input auto-resize + send
+const textarea = document.getElementById('input');
+textarea.addEventListener('input', () => {
+  textarea.style.height = 'auto';
+  textarea.style.height = Math.min(textarea.scrollHeight, 160) + 'px';
+});
+textarea.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+});
+document.getElementById('send-btn').addEventListener('click', sendMessage);
+document.getElementById('send-btn').disabled = false;
+
+loadAgents();
+</script>
+</body>
+</html>
