@@ -3,7 +3,8 @@
 import Link from 'next/link'
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { formatDistanceToNowStrict } from 'date-fns'
+import { format, formatDistanceToNowStrict } from 'date-fns'
+import { mediaPurgeDate } from '@/lib/media'
 import { es } from 'date-fns/locale'
 import { CheckCircle2, ChevronDown, Paperclip, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -43,17 +44,23 @@ export function ReviewCard({ item, defaultOpen = false }: { item: ReviewItem; de
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
   async function save(markReviewed: boolean) {
-    const prev = { reviewedAt, media }
+    const prev = reviewedAt
     setReviewedAt(markReviewed ? new Date().toISOString() : null)
-    if (markReviewed) setMedia([])
-    toast.success(markReviewed ? 'Marcado como revisado' : 'Vuelve a pendientes')
+    toast.success(
+      !markReviewed ? 'Vuelve a pendientes' : reply.trim() ? 'Respuesta enviada al alumno' : 'Marcado como revisado'
+    )
     const result = await replyToFeedback({ feedbackId: item.id, reply, markReviewed })
     if (result.error) {
-      setReviewedAt(prev.reviewedAt)
-      setMedia(prev.media)
+      setReviewedAt(prev)
       toast.error(result.error)
     }
   }
+
+  // El archivo más viejo es el primero en borrarse (cron media-retention)
+  const firstPurge = media
+    .map(m => m.created_at)
+    .filter((d): d is string => !!d)
+    .sort()[0]
 
   async function removeMedia(m: MediaItem) {
     if (!confirm('¿Borrar este archivo? Libera espacio y no se puede recuperar.')) return
@@ -164,9 +171,9 @@ export function ReviewCard({ item, defaultOpen = false }: { item: ReviewItem; de
           )}
 
           <MediaGrid items={media} onDelete={removeMedia} deletingId={deletingId} />
-          {media.length > 0 && (
-            <p className="text-xs text-muted-foreground">
-              Al marcar revisado, estos archivos se borran para liberar espacio y no se recuperan.
+          {firstPurge && (
+            <p className="text-xs text-muted-foreground" suppressHydrationWarning>
+              Se borra solo el {format(mediaPurgeDate(firstPurge), "EEEE d 'de' MMMM", { locale: es })}, aunque lo marques revisado.
             </p>
           )}
 

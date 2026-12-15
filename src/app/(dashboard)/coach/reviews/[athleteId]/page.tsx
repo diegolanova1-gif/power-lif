@@ -214,7 +214,7 @@ export default async function AthleteReviewsPage({
       updatedAt: r.updated_at,
       media: [...r.media]
         .sort((a, b) => a.created_at.localeCompare(b.created_at))
-        .map(m => ({ id: m.id, storage_path: m.storage_path, media_type: m.media_type, url: urlByPath.get(m.storage_path) ?? null })),
+        .map(m => ({ id: m.id, storage_path: m.storage_path, media_type: m.media_type, url: urlByPath.get(m.storage_path) ?? null, created_at: m.created_at })),
     }
   })
 

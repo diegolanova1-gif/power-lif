@@ -50,6 +50,8 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith('/login') ||
     pathname.startsWith('/auth/') ||
     pathname.startsWith('/home/') ||
+    // Vercel Cron llega sin sesión; la ruta se protege sola con CRON_SECRET
+    pathname.startsWith('/api/cron/') ||
     pathname === '/terminos' ||
     pathname === '/privacidad' ||
     pathname === '/'

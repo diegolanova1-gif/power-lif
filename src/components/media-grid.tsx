@@ -9,6 +9,7 @@ export interface MediaItem {
   storage_path: string
   media_type: MediaType
   url: string | null
+  created_at?: string
 }
 
 interface MediaGridProps {

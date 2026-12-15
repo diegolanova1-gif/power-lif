@@ -12,6 +12,7 @@ import { createExercise } from '@/actions/exercises'
 import { formatDuration, formatReps, targetRepsForSet } from '@/lib/validations/routine'
 import { cn } from '@/lib/utils'
 import { sanitizeWeight } from '@/lib/weight-input'
+import { weekdayName } from '@/lib/weekdays'
 
 export interface Prescription {
   exercise_id: string
@@ -58,6 +59,8 @@ interface ExerciseLogCardProps {
    * treat them differently. Undefined = normal session (the common case). */
   extraType?: 'advance_credit' | 'advance_no_credit'
   onNotDoneChange?: (notDone: boolean) => void
+  /** Presente cuando el día pautado no es hoy y todavía no hay series: pide la fecha real al guardar */
+  datePrompt?: { value: string; min: string; max: string; onChange: (date: string) => void }
   onSaved:(sets: LoggedSet[]) => void
   /** Collapsible mode (Registrar list). Omitted = always open (día extra dialog). */
   expanded?: boolean
@@ -75,7 +78,7 @@ interface Row {
 // Accepts "62,5" and "62.5"; empty = bodyweight (0)
 const parseKg = (text: string) => (text.trim() === '' ? 0 : Number(text.trim().replace(',', '.')))
 
-export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, lastReps = null, session, extraType, onSaved, onNotDoneChange, expanded = true, onToggle, children }: ExerciseLogCardProps) {
+export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, lastReps = null, session, extraType, onSaved, onNotDoneChange, datePrompt, expanded = true, onToggle, children }: ExerciseLogCardProps) {
   const [supabase] = useState(() => createClient())
   const [editing, setEditing] = useState(false)
   const [rows, setRows] = useState<Row[]>([])
@@ -182,7 +185,7 @@ export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, las
   }
 
   // Optimista: la UI cambia al toque y la red corre detrás; si falla, se revierte.
-  function persist(sets: LoggedSet[], { intentionalClear = false } = {}) {
+  function persist(sets: LoggedSet[], { intentionalClear = false, performedOn = session.performedOn }: { intentionalClear?: boolean; performedOn?: string } = {}) {
     if (!sets.length && !intentionalClear) return false
     const prevSets = logged
     const prevNote = skippedNote
@@ -191,7 +194,7 @@ export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, las
       onNotDoneChange?.(false)
     }
     onSaved(sets)
-    void sync(sets, prevNote).catch(async error => {
+    void sync(sets, prevNote, performedOn).catch(async error => {
       console.error('Error saving sets:', error)
       const actual = await loggedInDb(prevSets, sets)
       onSaved(actual)
@@ -201,7 +204,7 @@ export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, las
       }
       toast.error(`No se pudo guardar: ${(error as Error).message}`, {
         duration: Infinity,
-        action: { label: 'Reintentar', onClick: () => persist(sets, { intentionalClear }) },
+        action: { label: 'Reintentar', onClick: () => persist(sets, { intentionalClear, performedOn }) },
       })
     })
     return true
@@ -227,12 +230,25 @@ export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, las
     }))
   }
 
-  async function sync(sets: LoggedSet[], prevNote: string | null) {
+  async function sync(sets: LoggedSet[], prevNote: string | null, performedOn?: string) {
     const key = {
       athlete_routine_id: session.athleteRoutineId,
       exercise_id: p.exercise_id,
       week: session.week,
       day: session.day,
+    }
+    // Sin fecha elegida, las series van con la fecha que ya tiene el día; si no, la base pondría hoy
+    if (!performedOn && !extraType && sets.length) {
+      const { data: dayRow, error: dayError } = await supabase
+        .from('sets_log')
+        .select('performed_on')
+        .match({ athlete_routine_id: key.athlete_routine_id, week: key.week, day: key.day })
+        .is('extra_type', null)
+        .not('performed_on', 'is', null)
+        .limit(1)
+        .maybeSingle()
+      if (dayError) throw dayError
+      performedOn = dayRow?.performed_on ?? undefined
     }
     // Una sola transacción: upsert + borrar series sobrantes + borrar "no lo hice"
     const { error } = await supabase.rpc('save_exercise_sets', {
@@ -241,7 +257,7 @@ export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, las
       p_week: key.week,
       p_day: key.day,
       p_extra_type: extraType ?? null,
-      p_performed_on: session.performedOn ?? null,
+      p_performed_on: performedOn ?? null,
       p_sets: sets.map(s => ({
         set_number: s.set_number,
         reps: s.reps,
@@ -279,6 +295,11 @@ export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, las
       return
     }
 
+    if (datePrompt && (!datePrompt.value || datePrompt.value < datePrompt.min || datePrompt.value > datePrompt.max)) {
+      toast.error('Elegí una fecha de los últimos 14 días')
+      return
+    }
+
     let substitutedExerciseId: string | null = null
     let substitutedExerciseName: string | null = null
     if (substituting && done.length) {
@@ -310,8 +331,22 @@ export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, las
     }
   }
 
-  function undo() {
-    if (persist([], { intentionalClear: true })) toast.success('Deshecho')
+  async function undo() {
+    const prevSets = logged
+    // La fecha real hay que leerla antes de borrar; sin ella, restaurar las anotaría como de hoy
+    setSaving(true)
+    const { data, error } = await supabase.from('sets_log').select('performed_on').match(feedbackKey).limit(1).maybeSingle()
+    setSaving(false)
+    if (error) {
+      toast.error('No se pudo deshacer. Probá de nuevo.')
+      return
+    }
+    if (persist([], { intentionalClear: true })) {
+      toast.success('Series borradas', {
+        duration: 15000,
+        action: { label: 'Restaurar', onClick: () => persist(prevSets, { performedOn: data?.performed_on ?? undefined }) },
+      })
+    }
   }
 
   async function saveSkipped() {
@@ -514,6 +549,13 @@ export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, las
                 <Input inputMode="decimal" placeholder="ej: 8" value={rpe} onChange={e => setRpe(e.target.value)} />
               </div>
             </div>
+            {datePrompt && (
+              <div className="space-y-1">
+                <Label className="text-xs text-muted-foreground">¿Cuándo lo hiciste?</Label>
+                <Input type="date" value={datePrompt.value} min={datePrompt.min} max={datePrompt.max} onChange={e => datePrompt.onChange(e.target.value)} />
+                <p className="text-xs text-muted-foreground">Estaba pautado para {weekdayName(session.day)}. La racha solo cuenta si lo anotás el mismo día.</p>
+              </div>
+            )}
             <div className="flex gap-2">
               <Button type="button" onClick={saveEdited} disabled={saving} className="flex-1 sm:flex-none">
                 {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-4 w-4" />}

@@ -3,6 +3,12 @@
 export const MEDIA_BUCKET = 'exercise-media'
 export const MAX_MEDIA_BYTES = Infinity
 export const SIGNED_URL_TTL_SECONDS = 60 * 60
+// Fotos y videos se borran solos (cron media-retention) a los N días de subidos, revisados o no
+export const MEDIA_RETENTION_DAYS = 7
+
+export function mediaPurgeDate(createdAt: string) {
+  return new Date(new Date(createdAt).getTime() + MEDIA_RETENTION_DAYS * 24 * 60 * 60 * 1000)
+}
 
 export type MediaType = 'image' | 'video'
 

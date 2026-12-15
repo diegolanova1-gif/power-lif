@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { MessageSquare, Paperclip, Send, Loader2, CheckCircle2, X } from 'lucide-react'
+import { MessageSquare, Paperclip, Send, Loader2, CheckCircle2, Clock, Video, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { MediaGrid, type MediaItem } from '@/components/media-grid'
@@ -103,6 +103,7 @@ export function ExerciseFeedback({ athleteId, athleteRoutineId, exerciseId, week
     }
   }, [fetchFeedback])
 
+  // Un solo video por ejercicio: elegir otro reemplaza al pendiente (y, al enviar, al ya enviado)
   function pickFiles(list: FileList | null) {
     const picked = Array.from(list ?? [])
     const valid = picked.filter(file => {
@@ -112,9 +113,26 @@ export function ExerciseFeedback({ athleteId, athleteRoutineId, exerciseId, week
       }
       return true
     })
-    setFiles(prev => [...prev, ...valid])
+    const videos = valid.filter(file => getMediaType(file) === 'video')
+    if (videos.length > 1) toast.error('Un solo video por ejercicio: se usa el primero que elegiste')
+    const video = videos[0]
+    const photos = valid.filter(file => getMediaType(file) === 'image')
+    setFiles(prev => [...prev.filter(file => !video || getMediaType(file) !== 'video'), ...photos, ...(video ? [video] : [])])
     if (fileInput.current) fileInput.current.value = ''
   }
+
+  const sentVideo = media.some(m => m.media_type === 'video')
+  const newVideo = files.some(file => getMediaType(file) === 'video')
+  const dirty =
+    !feedback || files.length > 0 || note.trim() !== (feedback.note ?? '') || reason !== feedback.reason
+
+  // Comprimir y subir puede tardar: si sale de la pantalla se pierde el envío
+  useEffect(() => {
+    if (!progress) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [progress])
 
   async function submit() {
     if (!note.trim() && files.length === 0 && !reason) {
@@ -160,7 +178,8 @@ export function ExerciseFeedback({ athleteId, athleteRoutineId, exerciseId, week
         .single()
       if (error) throw error
 
-      const oldMedia = compressed.length > 0 ? [...media] : []
+      // Solo se reemplaza el video ya enviado cuando viene uno nuevo; las fotos se suman
+      const oldMedia = compressed.some(file => getMediaType(file) === 'video') ? media.filter(m => m.media_type === 'video') : []
 
       for (const [i, file] of compressed.entries()) {
         setProgress(`Subiendo ${i + 1} de ${compressed.length}...`)
@@ -192,7 +211,8 @@ export function ExerciseFeedback({ athleteId, athleteRoutineId, exerciseId, week
       setFiles([])
       applyFeedback(await fetchFeedback())
     } catch (error) {
-      console.error('Error in ExerciseFeedback submit:', error)
+      // Los errores de Supabase son objetos: sin serializar, la consola solo muestra "Object"
+      console.error('Error in ExerciseFeedback submit:', error instanceof Error ? error : JSON.stringify(error))
       toast.error(`No se pudo enviar: ${(error as Error).message}`)
     } finally {
       setProgress(null)
@@ -214,9 +234,9 @@ export function ExerciseFeedback({ athleteId, athleteRoutineId, exerciseId, week
 
   if (!open) {
     return (
-      <Button type="button" variant="ghost" size="sm" className="mt-3 text-muted-foreground" onClick={() => setOpen(true)}>
-        <MessageSquare className="mr-1 h-4 w-4" />
-        Agregar observación o video
+      <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => setOpen(true)}>
+        <Video className="mr-1 h-4 w-4" />
+        Video o comentario para tu coach
       </Button>
     )
   }
@@ -228,10 +248,15 @@ export function ExerciseFeedback({ athleteId, athleteRoutineId, exerciseId, week
           <MessageSquare className="h-4 w-4" />
           Observaciones para tu coach
         </p>
-        {feedback?.reviewed_at && (
+        {feedback?.reviewed_at ? (
           <span className="flex items-center gap-1 text-xs text-success">
             <CheckCircle2 className="h-3.5 w-3.5" />
             Revisado
+          </span>
+        ) : feedback && (
+          <span className="flex items-center gap-1 text-xs text-muted-foreground">
+            <Clock className="h-3.5 w-3.5" />
+            Enviado · tu coach todavía no lo vio
           </span>
         )}
       </div>
@@ -279,7 +304,12 @@ export function ExerciseFeedback({ athleteId, athleteRoutineId, exerciseId, week
         <ul className="space-y-1 text-sm">
           {files.map((file, i) => (
             <li key={`${file.name}-${i}`} className="flex items-center justify-between rounded bg-background px-2 py-1">
-              <span className="truncate">{file.name} <span className="text-muted-foreground">({formatBytes(file.size)})</span></span>
+              <span className="truncate">
+                {file.name} <span className="text-muted-foreground">({formatBytes(file.size)})</span>
+                {sentVideo && getMediaType(file) === 'video' && (
+                  <span className="block text-xs text-warning-foreground">Reemplaza al video que ya enviaste (uno por ejercicio)</span>
+                )}
+              </span>
               <button
                 type="button"
                 onClick={() => setFiles(prev => prev.filter((_, j) => j !== i))}
@@ -304,13 +334,17 @@ export function ExerciseFeedback({ athleteId, athleteRoutineId, exerciseId, week
         />
         <Button type="button" variant="outline" size="sm" onClick={() => fileInput.current?.click()} disabled={!!progress}>
           <Paperclip className="mr-1 h-4 w-4" />
-          Foto / video
+          {sentVideo || newVideo ? 'Cambiar video / foto' : 'Foto / video'}
         </Button>
-        <Button type="button" size="sm" onClick={submit} disabled={!!progress}>
+        <Button type="button" size="sm" onClick={submit} disabled={!!progress || !dirty}>
           {progress ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Send className="mr-1 h-4 w-4" />}
-          {progress ?? 'Enviar a mi coach'}
+          {progress ?? (feedback ? 'Guardar cambios' : 'Enviar a mi coach')}
         </Button>
-        <span className="text-xs text-muted-foreground">Se comprime automáticamente</span>
+        {progress ? (
+          <span className="text-xs font-medium text-warning-foreground">No cierres esta pantalla: un video largo puede tardar 1 minuto</span>
+        ) : (
+          <span className="text-xs text-muted-foreground">Un video por ejercicio</span>
+        )}
       </div>
     </div>
   )

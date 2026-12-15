@@ -75,12 +75,75 @@ async function getFFmpeg() {
   return ffmpegLoadPromise
 }
 
+const TARGET_SHORT_SIDE = 360
+const TARGET_BITRATE = 800_000
+
 async function compressVideo(
   file: File,
   onProgress?: (label: string, ratio: number) => void,
 ): Promise<File> {
   if (file.size < SKIP_VIDEO_BELOW) return file
 
+  // Primero el codificador de video del dispositivo (WebCodecs): mucho más rápido y sin cargar el video entero en memoria
+  const started = performance.now()
+  const log = (engine: string, out: File) => {
+    if (process.env.NODE_ENV !== 'production') {
+      console.info(`[compress] ${engine} ${((performance.now() - started) / 1000).toFixed(1)}s ${(file.size / 1048576).toFixed(1)}MB → ${(out.size / 1048576).toFixed(1)}MB`)
+    }
+    return out
+  }
+  try {
+    const fast = await compressVideoWebCodecs(file, onProgress)
+    if (fast) return log('webcodecs', fast)
+  } catch (error) {
+    console.warn('WebCodecs no pudo comprimir, se usa ffmpeg:', error)
+  }
+  return log('ffmpeg', await compressVideoFFmpeg(file, onProgress))
+}
+
+async function compressVideoWebCodecs(
+  file: File,
+  onProgress?: (label: string, ratio: number) => void,
+): Promise<File | null> {
+  if (typeof VideoEncoder === 'undefined') return null
+  const { Input, Output, Conversion, BlobSource, BufferTarget, Mp4OutputFormat, ALL_FORMATS, Quality, canEncodeVideo } = await import('mediabunny')
+
+  onProgress?.('Preparando compresor…', 0)
+  const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS })
+  const track = await input.getPrimaryVideoTrack()
+  if (!track) return null
+  const width = await track.getDisplayWidth()
+  const height = await track.getDisplayHeight()
+  // Lado corto a 360 (también en videos verticales), sin agrandar los chicos; dimensiones pares para H.264
+  const scale = Math.min(1, TARGET_SHORT_SIDE / Math.min(width, height))
+  const even = (n: number) => Math.max(2, Math.round((n * scale) / 2) * 2)
+  const size = { width: even(width), height: even(height) }
+
+  const quality = new Quality(TARGET_BITRATE)
+  if (!(await canEncodeVideo('avc', { ...size, quality }))) return null
+
+  const target = new BufferTarget()
+  const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target })
+  const conversion = await Conversion.init({
+    input,
+    output,
+    tracks: 'primary',
+    video: { ...size, fit: 'fill', codec: 'avc', quality, forceTranscode: true },
+    audio: { discard: true },
+    showWarnings: false,
+  })
+  if (!conversion.isValid) return null
+  conversion.onProgress = progress => onProgress?.('Comprimiendo…', Math.min(progress, 1))
+  await conversion.execute()
+
+  if (!target.buffer || target.buffer.byteLength >= file.size) return file
+  return new File([target.buffer], file.name.replace(/\.[^.]+$/, '.mp4'), { type: 'video/mp4' })
+}
+
+async function compressVideoFFmpeg(
+  file: File,
+  onProgress?: (label: string, ratio: number) => void,
+): Promise<File> {
   onProgress?.('Preparando compresor…', 0)
   const ff = await getFFmpeg()
   const { fetchFile } = await import('@ffmpeg/util')

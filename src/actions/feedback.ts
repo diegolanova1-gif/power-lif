@@ -64,23 +64,7 @@ export async function replyToFeedback(input: z.infer<typeof replySchema>) {
     if (msgError) return { error: `Respuesta guardada, pero no se pudo avisar al alumno: ${msgError.message}` }
   }
 
-  if (markReviewed) {
-    const admin = createAdminClient()
-    const { data: mediaRows } = await admin
-      .from('exercise_media')
-      .select('id, storage_path')
-      .eq('feedback_id', feedbackId)
-      .is('deleted_at', null)
-
-    if (mediaRows?.length) {
-      await admin.storage.from(MEDIA_BUCKET).remove(mediaRows.map(m => m.storage_path))
-      await admin
-        .from('exercise_media')
-        .delete()
-        .in('id', mediaRows.map(m => m.id))
-    }
-  }
-
+  // Revisar ya no borra fotos/videos: se borran solos a los MEDIA_RETENTION_DAYS (cron media-retention)
   revalidatePath('/coach/reviews', 'layout')
   revalidatePath('/coach', 'layout')
   return { success: true }

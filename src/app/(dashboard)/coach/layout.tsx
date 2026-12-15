@@ -14,6 +14,7 @@ import { FeedbackMenuItem } from '@/components/layout/feedback-menu-item'
 import { LegalFooter } from '@/components/layout/legal-footer'
 import { DeletionNotices } from '@/components/layout/deletion-notices'
 import { MembershipBanner } from '@/components/coach/membership-banner'
+import { countPendingReviews } from '@/lib/server/pending-reviews'
 
 export default async function DashboardLayout({
   children,
@@ -42,14 +43,13 @@ export default async function DashboardLayout({
   const user = { id: claims.sub, email: claims.email as string | undefined }
 
   // RLS scopes the counts and notices to the coach's athletes
-  const [{ data: profile }, { count: pendingFeedback }, { count: pendingSkipped }, { data: deletionNotices }] = await Promise.all([
+  const [{ data: profile }, pendingReviews, { data: deletionNotices }] = await Promise.all([
     supabase
       .from('profiles')
       .select('role, full_name, avatar_url, is_admin, current_period_end')
       .eq('id', user.id)
       .single(),
-    supabase.from('exercise_feedback').select('id', { count: 'exact', head: true }).is('reviewed_at', null),
-    supabase.from('skipped_days').select('id', { count: 'exact', head: true }).is('reviewed_at', null),
+    countPendingReviews(supabase),
     supabase
       .from('account_deletions')
       .select('id, deleted_user_name, deleted_user_role, deleted_at')
@@ -60,7 +60,6 @@ export default async function DashboardLayout({
   if (!profile || profile.role !== 'coach') {
     redirect('/athlete')
   }
-  const pendingReviews = (pendingFeedback ?? 0) + (pendingSkipped ?? 0)
 
   const navigation = [
     { name: 'Dashboard', href: '/coach', icon: LayoutDashboard },

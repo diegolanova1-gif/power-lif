@@ -6,6 +6,7 @@ import { Users, Plus, ChevronRight } from 'lucide-react'
 import { getCoachNews } from '@/lib/server/alerts'
 import { NewsTicker } from '@/components/coach/news-ticker'
 import { requireUser } from '@/lib/supabase/require-user'
+import { countPendingReviews } from '@/lib/server/pending-reviews'
 
 export default async function CoachDashboard() {
   const cookieStore = await cookies()
@@ -37,18 +38,13 @@ export default async function CoachDashboard() {
   const [
     news,
     { data: routines },
-    { count: pendingReviews },
+    pending,
     { data: activeRoutines },
   ] = await Promise.all([
     user ? getCoachNews(supabase, user.id) : Promise.resolve([]),
     supabase.from('routines').select('id').eq('coach_id', coachId),
-    athleteIds.length
-      ? supabase
-          .from('exercise_feedback')
-          .select('id', { count: 'exact', head: true })
-          .is('reviewed_at', null)
-          .in('athlete_id', athleteIds)
-      : Promise.resolve({ count: 0 } as any),
+    // Mismo número que el menú "Revisiones"
+    countPendingReviews(supabase),
     athleteIds.length
       ? supabase
           .from('athlete_routines')
@@ -58,7 +54,6 @@ export default async function CoachDashboard() {
       : Promise.resolve({ data: [] } as any),
   ])
 
-  const pending = pendingReviews ?? 0
   const unseenNews = news.filter(n => !n.seen)
   const hasAthletes = !!athletes && athletes.length > 0
 
