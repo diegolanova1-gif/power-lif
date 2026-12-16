@@ -4,7 +4,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { toast } from 'sonner'
-import { Plus, Trash2, Loader2, ArrowLeft, Copy, Video, ExternalLink, Save, MoreHorizontal } from 'lucide-react'
+import { Plus, Trash2, Loader2, ArrowLeft, Copy, Video, ExternalLink, Save, MoreHorizontal, ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { RestInput } from '@/components/coach/rest-input'
 import { NoteInput } from '@/components/coach/note-input'
@@ -120,6 +120,22 @@ const resizeRepsPerSet = (list: string[], n: number) => Array.from({ length: n }
 
 const isValidSetReps = (v: string) => /^\d+$/.test(v.trim()) && Number(v) >= 1 && Number(v) <= 50
 
+// Resumen de una línea para la vista compacta en celular: "3×10 · 60 kg · RPE 8 · 1:30"
+function exerciseSummary(ex: BuilderExercise): string {
+  const reps = ex.isTimed
+    ? `${ex.duration_seconds ?? '?'} s`
+    : ex.repsPerSet.every(r => r === ex.repsPerSet[0])
+      ? `${ex.repsPerSet[0] || '?'}${ex.repsMax ? `-${ex.repsMax}` : ''}`
+      : ex.repsPerSet.map(r => r || '?').join('/')
+  const rest = ex.rest_seconds ? `${Math.floor(ex.rest_seconds / 60)}:${String(ex.rest_seconds % 60).padStart(2, '0')}` : null
+  return [
+    `${ex.sets || '?'}×${reps}`,
+    ex.load_value != null ? `${ex.load_value}${ex.load_type === 'kg' ? ' kg' : '%'}` : null,
+    ex.rpe_target ? `RPE ${ex.rpe_target}` : null,
+    rest,
+  ].filter(Boolean).join(' · ')
+}
+
 function toBuilderDays(schedule: RoutineStructure['schedule']): BuilderDay[] {
   return schedule.map(d => ({
     day: d.day,
@@ -226,6 +242,8 @@ export function RoutineBuilder({ exercises: initialExercises, routine, athlete, 
   const [currentWeek, setCurrentWeek] = useState(() => (initial ? Math.max(toBuilderWeeks(initial).length - 1, 0) : 0))
   const [saving, setSaving] = useState(false)
   const [exercises, setExercises] = useState(initialExercises)
+  // En celular cada ejercicio se muestra como resumen y se abre de a uno ("día-ejercicio")
+  const [openExercise, setOpenExercise] = useState<string | null>(null)
 
   const weeks = weeksData.length
   const schedule = weeksData[currentWeek] ?? []
@@ -882,6 +900,19 @@ export function RoutineBuilder({ exercises: initialExercises, routine, athlete, 
                     <Trash2 className="h-4 w-4" />
                   </Button>
                 </div>
+                <button
+                  type="button"
+                  aria-expanded={openExercise === `${dayIndex}-${exIndex}`}
+                  onClick={() => setOpenExercise(k => (k === `${dayIndex}-${exIndex}` ? null : `${dayIndex}-${exIndex}`))}
+                  className="mt-2 flex min-h-10 w-full items-center justify-between gap-2 rounded-md bg-background/60 px-3 py-2 text-left text-sm sm:hidden"
+                >
+                  <span className="font-mono tabular-nums text-foreground">{exerciseSummary(ex)}</span>
+                  <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-primary">
+                    {openExercise === `${dayIndex}-${exIndex}` ? 'Cerrar' : 'Editar'}
+                    <ChevronDown className={cn('h-4 w-4 transition-transform', openExercise === `${dayIndex}-${exIndex}` && 'rotate-180')} />
+                  </span>
+                </button>
+                <div className={cn(openExercise === `${dayIndex}-${exIndex}` ? 'block' : 'hidden', 'sm:block')}>
                 <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
                   <div className="space-y-1">
                     <Label className="text-xs text-muted-foreground">Series</Label>
@@ -1026,10 +1057,11 @@ export function RoutineBuilder({ exercises: initialExercises, routine, athlete, 
                     </div>
                   )
                 })()}
+                </div>
               </div>
               </Fragment>
             ))}
-            <Button type="button" variant="outline" size="sm" onClick={() => addExercise(dayIndex)}>
+            <Button type="button" variant="outline" size="sm" onClick={() => { addExercise(dayIndex); setOpenExercise(`${dayIndex}-${day.exercises.length}`) }}>
               <Plus className="h-4 w-4" />
               Agregar ejercicio al {weekdayName(day.day).toLowerCase()}
             </Button>

@@ -25,6 +25,16 @@ Método: inspección de código + heurísticas Nielsen/WCAG. Sin test con usuari
 
 Funciona bien (mantener): guardado optimista con revertir y "Reintentar"; motivo obligatorio en "No lo hice"; "Ver el próximo" al completar; agrupado visual de superseries; "Ver alumno" desde la revisión lleva a la semana/día exacto.
 
+## 2026-12-15 — Inspector + Analista — "coach con 100 alumnos" (vivo: coach prod solo lectura, alumno localhost)
+Detalle completo en `auditoria-2026-12-15-coach-100.md`. Nuevos: UX-022 a UX-030.
+- [Evidencia] 3/5 alumnos con rutina en curso y "Sin sesiones"; ninguna alerta los marca (UX-022, Sev 3).
+- [Evidencia] Ficha Candela "va por la semana 7, Martes" vs historial sem 10 al 11/12 (UX-023, Sev 3).
+- [Evidencia] Lista de alumnos sin buscar/filtrar/ordenar; "11/12" ambiguo (UX-024, Sev 3).
+- [Evidencia código] "Tipo de progresión" no tiene efecto; sin peso por serie ni RIR (UX-025, Sev 3).
+- [Evidencia] Dorsalera −14 % sin alerta: estancamiento solo SBD (UX-026, Sev 2).
+- Verificados: UX-003 y UX-020 en vivo; OPS-001 resuelto.
+- Celular (DevTools iPhone 12 Pro): nuevos UX-031 a UX-035. [Evidencia] capturas; navegación del FAB revisada en código (clics bloqueados con DevTools abierto).
+
 ## 2026-12-14 — Incidente — "no tengo alumnos" (cuenta coach principal)
 - [Sev 4][H1 Visibilidad del estado][Evidencia] Coach con 5 alumnos veía lista vacía. Causa: páginas leían sesión con getUser() y layout con getClaims(); sin sesión reconocida la página mostraba vacío en vez de pedir login. Datos intactos (5 vínculos en coach_athletes).
 - Fix publicado: commit f2f672d en main (requireUser + error.tsx + error visible si falla la consulta de alumnos). Pendiente verificar en producción.

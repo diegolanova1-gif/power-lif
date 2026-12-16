@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { MediaType } from '@/lib/media'
@@ -19,6 +20,7 @@ interface MediaGridProps {
 }
 
 export function MediaGrid({ items, onDelete, deletingId }: MediaGridProps) {
+  const [confirmId, setConfirmId] = useState<string | null>(null)
   if (items.length === 0) return null
 
   return (
@@ -38,14 +40,19 @@ export function MediaGrid({ items, onDelete, deletingId }: MediaGridProps) {
           {onDelete && (
             <Button
               type="button"
-              variant="destructive"
-              size="icon-sm"
-              className="absolute right-1 top-1 bg-white/90"
-              onClick={() => onDelete(item)}
+              variant={confirmId === item.id ? 'destructive' : 'ghost'}
+              size="sm"
+              className="w-full rounded-none text-xs"
+              onClick={() => {
+                if (confirmId !== item.id) return setConfirmId(item.id)
+                setConfirmId(null)
+                onDelete(item)
+              }}
+              onBlur={() => setConfirmId(id => (id === item.id ? null : id))}
               disabled={deletingId === item.id}
-              aria-label="Eliminar archivo"
             >
               <Trash2 className="h-3.5 w-3.5" />
+              {confirmId === item.id ? 'Tocá de nuevo para quitar' : 'Quitar'}
             </Button>
           )}
         </div>

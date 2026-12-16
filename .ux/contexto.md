@@ -5,7 +5,7 @@
 | Perfil | Objetivo principal | Tareas frecuentes | Nivel tech | Dispositivo/contexto | Fuente |
 |---|---|---|---|---|---|
 | Alumno | Hacer la rutina del día y que el coach lo vea | Ver qué toca hoy, cargar series, marcar "no lo hice", comentar con video | Variable, usuario de gimnasio | Celular, en el gimnasio, entre series, manos ocupadas | [Hipótesis] por nav FAB y diseño mobile-first |
-| Coach | Saber quién entrenó, corregir y ajustar rutinas | Revisar pendientes, responder, armar/clonar rutinas, dar de alta alumnos | Medio | Celular y desktop | [Hipótesis] |
+| Coach | Saber quién entrenó, corregir y ajustar rutinas; a escala (100 alumnos) saber a quién intervenir hoy | Revisar pendientes, responder, armar/clonar rutinas, dar de alta alumnos, detectar inactivos y estancados, ajustar cargas | Medio | Celular y desktop | [Hipótesis] + documento "cómo piensa un coach exigente" aportado por Diego 2026-12-15 (NSCA, ACSM 2026, Gavanda 2025) |
 | Admin (Diego) | Dar de alta coaches y planes | Crear coach, cambiar plan | Alto | Desktop | [Evidencia] CLAUDE.md |
 
 ## Flujos clave
@@ -27,3 +27,7 @@
 ## Restricciones y decisiones
 - 2026-12-14: tono rioplatense (voseo) — hay textos con tuteo neutro a unificar.
 - 2026-12-14: auditoría hecha por inspección de código; sin pruebas en vivo (requieren OK explícito de Diego).
+- 2026-12-15: regla del dueño: un solo video por ejercicio. Videos se borran solos a los 7 días de subidos (revisar no borra).
+- 2026-12-15: auditoría "coach con 100 alumnos" en `auditoria-2026-12-15-coach-100.md`. Cuenta coach de producción: solo lectura en auditorías (alumnos reales).
+- Detección existente (`lib/server/alerts.ts`): racha perdida, adherencia cayendo, 1RM estancado (solo SBD), nueva marca, día/semana completos, notas. NO hay alerta de inactividad.
+- "Tipo de progresión" del builder es solo una etiqueta (no automatiza cargas).

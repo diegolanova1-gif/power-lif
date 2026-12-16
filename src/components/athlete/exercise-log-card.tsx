@@ -420,7 +420,7 @@ export function ExerciseLogCard({ prescription: p, logged, e1rm, lastWeight, las
                 {!isDone && skippedNote !== null ? <X className="h-4 w-4" /> : <Check className="h-4 w-4" />}
               </span>
             )}
-            <h3 className="truncate text-base font-semibold text-foreground">{p.exercise_name}</h3>
+            <h3 className="line-clamp-2 text-base font-semibold text-foreground">{p.exercise_name}</h3>
             {p.video_url && (
               <a
                 href={p.video_url}

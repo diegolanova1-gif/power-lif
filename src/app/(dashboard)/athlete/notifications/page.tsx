@@ -10,7 +10,7 @@ export default async function AthleteNotificationsPage() {
 
   const { data: rows } = await supabase
     .from('coach_messages')
-    .select('id, week, day, kind, feedback_id, body, updated_at, read_at, exercise:exercises(name)')
+    .select('id, week, day, kind, feedback_id, exercise_id, body, updated_at, read_at, exercise:exercises(name)')
     .eq('athlete_id', user.id)
     .order('updated_at', { ascending: false })
     .limit(100)
@@ -30,6 +30,11 @@ export default async function AthleteNotificationsPage() {
       body: m.body as string,
       date: new Date(m.updated_at as string).toLocaleDateString('es-AR', { day: 'numeric', month: 'numeric', timeZone: 'America/Argentina/Buenos_Aires' }),
       unread: m.read_at === null,
+      href: isNewWeek
+        ? '/athlete/log'
+        : m.week && m.day
+        ? `/athlete/log?week=${m.week}&day=${m.day}${m.exercise_id ? `&exercise=${m.exercise_id}` : ''}`
+        : null,
     }
   })
   const unread = messages.filter(m => m.unread).length

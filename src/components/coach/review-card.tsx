@@ -83,18 +83,15 @@ export function ReviewCard({ item, defaultOpen = false }: { item: ReviewItem; de
         onClick={() => setOpen(o => !o)}
         className="flex w-full items-start gap-3 px-4 py-3.5 text-left transition-colors hover:bg-muted/50"
       >
-        <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted font-medium text-foreground">
-          {item.athleteName.charAt(0).toUpperCase()}
-        </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between gap-3">
-            <p className="truncate font-medium text-foreground">{item.athleteName}</p>
+            <p className="line-clamp-2 font-medium text-foreground">{item.exerciseName}</p>
             <span className="shrink-0 text-xs text-muted-foreground" suppressHydrationWarning>
               {formatDistanceToNowStrict(new Date(item.updatedAt), { locale: es, addSuffix: true })}
             </span>
           </div>
           <p className="truncate text-sm text-muted-foreground">
-            {item.exerciseName} · Semana {item.week}, {weekdayName(item.day)}
+            Semana {item.week}, {weekdayName(item.day)}
           </p>
           <p className="mt-0.5 truncate text-sm text-foreground/80">
             {item.sets.length > 0

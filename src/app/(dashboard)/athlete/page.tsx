@@ -131,6 +131,12 @@ export default async function AthleteTodayPage() {
   )
   const pct = completedToday ? 100 : totalSets > 0 ? Math.min(100, Math.round((loggedCount / totalSets) * 100)) : 0
 
+  const doneIds = new Set([
+    ...setsLogged.map(s => s.exercise_id),
+    ...(notDoneRows ?? []).filter(r => r.week === currentWeek && r.day === currentDay).map(r => r.exercise_id),
+  ])
+  const nextPending = dayExercises.find((e: { exercise_id: string }) => !doneIds.has(e.exercise_id)) ?? dayExercises[0]
+
   const logHref = (exerciseId: string) =>
     `/athlete/log?exercise=${exerciseId}&week=${currentWeek}&day=${currentDay}`
 
@@ -139,7 +145,7 @@ export default async function AthleteTodayPage() {
       <div>
         <h1 className="text-3xl font-semibold tracking-tight text-foreground">Hoy</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          {(routine as any).routine?.name} · Semana {currentWeek} · {weekdayName(currentDay)}
+          {(routine as any).routine?.name} · Te toca: Semana {currentWeek}, {weekdayName(currentDay)}
         </p>
       </div>
 
@@ -183,13 +189,13 @@ export default async function AthleteTodayPage() {
                 className="flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-muted/50"
               >
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium text-foreground">{exercise.exercise_name}</p>
+                  <p className="line-clamp-2 font-medium text-foreground">{exercise.exercise_name}</p>
                   <p className="mt-0.5 truncate text-sm text-muted-foreground">
                     {CATEGORY_LABELS[exercise.category] ?? 'Otro'} ·{' '}
                     <span className="font-mono tabular-nums">{spec}</span>
                   </p>
                 </div>
-                {completedToday ? (
+                {completedToday || doneIds.has(exercise.exercise_id) ? (
                   <CheckCircle className="h-5 w-5 shrink-0 text-success" />
                 ) : (
                   <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" />
@@ -214,8 +220,8 @@ export default async function AthleteTodayPage() {
           </Link>
         </div>
       ) : (
-        dayExercises[0] && (
-          <Link href={logHref(dayExercises[0].exercise_id)}>
+        nextPending && (
+          <Link href={logHref(nextPending.exercise_id)}>
             <Button size="lg" className="h-11 w-full text-base">
               {loggedCount > 0 ? 'Continuar' : 'Empezar'}
               <ArrowRight className="ml-2 h-4 w-4" />

@@ -24,6 +24,8 @@ const WEEKDAY_INDEX: Record<string, number> = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, 
 
 interface LogViewProps {
   initialData: WorkoutData | null
+  // Abre un día/ejercicio puntual (ej.: desde una notificación del coach)
+  focus?: { week: number; day: number; exerciseId: string | null } | null
 }
 
 // Ejercicios consecutivos con la misma letra de grupo se dibujan dentro de un solo recuadro
@@ -37,11 +39,12 @@ function exerciseBlocks(exercises: Prescription[]) {
   return blocks
 }
 
-export function LogView({ initialData }: LogViewProps) {
+export function LogView({ initialData, focus }: LogViewProps) {
   const [supabase] = useState(() => createClient())
 
   const [days, setDays] = useState<DayData[]>(initialData?.days ?? [])
-  const [currentDayIndex, setCurrentDayIndex] = useState(initialData?.currentIndex ?? 0)
+  const focusIndex = focus ? (initialData?.days ?? []).findIndex(d => d.week === focus.week && d.day === focus.day) : -1
+  const [currentDayIndex, setCurrentDayIndex] = useState(focusIndex >= 0 ? focusIndex : (initialData?.currentIndex ?? 0))
   const [pointerIndex, setPointerIndex] = useState(initialData?.currentIndex ?? 0)
   const [weekProgress, setWeekProgress] = useState<{ currentWeekDays: number; currentWeekRequired: number } | null>(null)
   const [extraDayOpen, setExtraDayOpen] = useState(false)
@@ -141,8 +144,15 @@ export function LogView({ initialData }: LogViewProps) {
   }, [allExercisesTouched, currentLoggedFlag, currentDay?.week, currentDay?.day])
 
   const [openId, setOpenId] = useState<string | null>(null)
+  const focusPending = useRef(focusIndex >= 0 && !!focus?.exerciseId)
   useEffect(() => {
     if (!currentDay) return
+    if (focusPending.current && focus?.exerciseId) {
+      focusPending.current = false
+      setOpenId(focus.exerciseId)
+      requestAnimationFrame(() => document.getElementById(`ex-${focus.exerciseId}`)?.scrollIntoView({ block: 'start' }))
+      return
+    }
     const firstPending = currentDay.exercises.find(e => !setsByKey[setsKey(currentDay.week, currentDay.day, e.exercise_id)]?.length)
     setOpenId(firstPending?.exercise_id ?? null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -407,8 +417,8 @@ export function LogView({ initialData }: LogViewProps) {
       <div className="space-y-3">
         {exerciseBlocks(currentDay.exercises).map(block => {
           const cards = block.items.map((exercise, i) => (
+            <div key={`${currentDay.week}-${currentDay.day}-${block.start + i}-${exercise.exercise_id}`} id={`ex-${exercise.exercise_id}`} className="scroll-mt-20">
             <ExerciseLogCard
-              key={`${currentDay.week}-${currentDay.day}-${block.start + i}-${exercise.exercise_id}`}
               datePrompt={datePrompt}
               prescription={exercise}
               logged={setsByKey[setsKey(currentDay.week, currentDay.day, exercise.exercise_id)] ?? []}
@@ -438,6 +448,7 @@ export function LogView({ initialData }: LogViewProps) {
                 partial={exerciseCompliance(exercise, setsByKey[setsKey(currentDay.week, currentDay.day, exercise.exercise_id)] ?? [], isNotDone(exercise)) === 'partial'}
               />
             </ExerciseLogCard>
+            </div>
           ))
           if (!block.group) return cards
           const settings = currentDay.groups?.find(g => g.group === block.group)

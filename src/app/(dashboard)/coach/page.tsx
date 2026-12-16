@@ -79,12 +79,6 @@ export default async function CoachDashboard() {
         </Link>
       </div>
 
-      {unseenNews.length > 0 ? (
-        <NewsTicker items={unseenNews} />
-      ) : (
-        hasAthletes && <p className="px-1 text-sm text-muted-foreground">Sin noticias nuevas. <Link href="/coach/news" className="text-primary hover:underline">Ver todas</Link></p>
-      )}
-
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {metrics.map((metric) => (
           <Link
@@ -102,6 +96,12 @@ export default async function CoachDashboard() {
           </Link>
         ))}
       </section>
+
+      {unseenNews.length > 0 ? (
+        <NewsTicker items={unseenNews} />
+      ) : (
+        hasAthletes && <p className="px-1 text-sm text-muted-foreground">Sin noticias nuevas. <Link href="/coach/news" className="text-primary hover:underline">Ver todas</Link></p>
+      )}
 
       <section className="flex flex-col gap-2">
         <div className="flex items-center justify-between px-1">
