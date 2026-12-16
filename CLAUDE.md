@@ -38,6 +38,10 @@ Reglas:
 - Cada cambio de base va en `supabase/migrations/AAAAMMDD_nombre.sql`, **idempotente**, y se refleja en `supabase/schema.sql`.
 - Diego las corre en el SQL Editor: abrirle el archivo en el Bloc de notas (copiar desde la terminal corrompe comillas).
 - Políticas RLS que consultan otra tabla con RLS → usar helpers `SECURITY DEFINER` (evita "infinite recursion", ya pasó con `routines` ↔ `athlete_routines`).
+- **Estructura vigente de un alumno = `COALESCE(athlete_routines.structure, routines.structure)`** (snapshot desde 2026-10-18). Ninguna función SQL nueva lee `routines.structure` sola.
+- **"Sesión resuelta" tiene una sola definición: `public.session_resolved(ar_id, week, day)`** (cada ejercicio con ≥1 serie o "no lo hice"). La usa el avance (`advance_pointer_from`); no duplicar el criterio en otra función ni en TS.
+- **No hay orden obligatorio de sesiones** desde 2026-11-08 (`20261108_remove_session_order.sql`): no recrear `enforce_session_order`.
+- **El puntero `current_week/current_day` sigue a lo registrado** (`advance_pointer_from`): registrar una sesión posterior lo mueve. Helpers `SECURITY DEFINER` llevan `REVOKE ALL ... FROM PUBLIC, anon, authenticated`.
 
 ### 0.3 Verificación
 - `npm run typecheck` y `npm run build` siempre.
@@ -82,7 +86,7 @@ Coaches de gimnasio gestionan a sus alumnos: rutinas semana a semana, seguimient
 - Coach: página de Seguimiento (calendario por colores, indicado vs. hecho), Analytics, Revisiones.
 - Motivo rápido opcional (chips) además del comentario libre ✅.
 - Evolución de cargas: 1RM para sentadilla/banca/peso muerto; accesorios muestran "Mejor peso por sesión" ✅.
-- Orden de sesiones: los días deben completarse en orden dentro de la semana (trigger `enforce_session_order`); días extra y freeform quedan exentos ✅.
+- Orden de sesiones: libre desde 2026-11-08 (se quitó `enforce_session_order`); el alumno registra cualquier día. El puntero `current_week/day` sigue a la sesión más avanzada registrada ✅.
 - Motivo `reps_incomplete`: series completas pero sin llegar al peso/reps pedidos → se marca "Hecho" y el motivo se registra automáticamente ✅.
 
 ### 3.3 Comentarios — ✅
@@ -204,7 +208,7 @@ Cada paso: alcance → criterio de terminado → modelo recomendado. Un paso a l
 
 | Fecha | Feature | Detalle |
 |-------|---------|---------|
-| 2026-10-03 | Orden de sesiones | Trigger `enforce_session_order`: completar días en orden dentro de la semana |
+| 2026-10-03 | Orden de sesiones | Trigger `enforce_session_order`: completar días en orden dentro de la semana (**eliminado 2026-11-08**, orden libre) |
 | 2026-10-04 | Día extra | `advance_credit/advance_no_credit/freeform`; ejercicios de tiempo; alumno crea propios |
 | 2026-10-05–06 | Logros de racha | Hitos numéricos y textuales; sticker descargable |
 | 2026-10-07 | Motivo `reps_incomplete` | Series completas sin llegar al objetivo → "Hecho" + motivo automático |

@@ -84,6 +84,22 @@ export default async function AthleteFollowUpPage({
   const routineName = (assignment?.routine as unknown as { name: string } | null)?.name ?? null
   const structure = assignment?.structure as RoutineStructure | null
 
+  // El puntero current_week/day puede quedar atrás de lo realmente registrado: mostrar la última sesión cargada
+  const { data: lastSetRows } = assignment
+    ? await supabase
+        .from('sets_log')
+        .select('week, day')
+        .eq('athlete_routine_id', assignment.id)
+        .order('week', { ascending: false })
+        .order('day', { ascending: false })
+        .limit(1)
+    : { data: null }
+  const lastLogged = lastSetRows?.[0] ?? null
+  const pointerBehind = !!assignment && !!lastLogged && (
+    lastLogged.week > assignment.current_week ||
+    (lastLogged.week === assignment.current_week && lastLogged.day > assignment.current_day)
+  )
+
   const header = (
     <div className="flex flex-col gap-4">
       <div className="flex items-start gap-3">
@@ -94,7 +110,7 @@ export default async function AthleteFollowUpPage({
           <h1 className="truncate text-3xl font-semibold tracking-tight text-foreground">{athlete.full_name || 'Alumno'}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {assignment && structure
-              ? `${routineName ?? 'Rutina'} · ${assignment.status === 'completed' ? 'terminada' : `va por la semana ${assignment.current_week}, ${weekdayName(assignment.current_day)}`}`
+              ? `${routineName ?? 'Rutina'} · ${assignment.status === 'completed' ? 'terminada' : pointerBehind && lastLogged ? `última sesión: semana ${lastLogged.week}, ${weekdayName(lastLogged.day)}` : `va por la semana ${assignment.current_week}, ${weekdayName(assignment.current_day)}`}`
               : 'Sin rutina asignada'}
           </p>
         </div>

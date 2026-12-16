@@ -57,6 +57,51 @@ export default async function CoachDashboard() {
   const unseenNews = news.filter(n => !n.seen)
   const hasAthletes = !!athletes && athletes.length > 0
 
+  // Necesitan atención: rutina activa sin sesiones, sin registrar 7+ días, o revisión pendiente de 48 h+
+  const activeByAthlete = new Map<string, string>()
+  for (const r of (activeRoutines ?? []) as any[]) {
+    if (r.status === 'active') activeByAthlete.set(r.athlete_id, r.id)
+  }
+  const { data: lastSets } = activeByAthlete.size
+    ? await supabase
+        .from('sets_log')
+        .select('athlete_routine_id, completed_at')
+        .in('athlete_routine_id', [...activeByAthlete.values()])
+        .order('completed_at', { ascending: false })
+        .limit(5000)
+    : { data: [] as { athlete_routine_id: string; completed_at: string }[] }
+  const { data: overdueFeedback } = await supabase
+    .from('exercise_feedback')
+    .select('athlete_id')
+    .is('reviewed_at', null)
+    .lt('created_at', new Date(Date.now() - 48 * 3600 * 1000).toISOString())
+
+  const lastByRoutine = new Map<string, string>()
+  for (const s of lastSets ?? []) {
+    if (!lastByRoutine.has(s.athlete_routine_id)) lastByRoutine.set(s.athlete_routine_id, s.completed_at)
+  }
+  const attentionMap = new Map<string, { name: string; reasons: string[] }>()
+  const addReason = (athleteId: string, reason: string) => {
+    const name = (athletes as any[] | null)?.find(a => a.athlete_id === athleteId)?.profiles?.full_name || 'Sin nombre'
+    const entry = attentionMap.get(athleteId) ?? { name, reasons: [] }
+    entry.reasons.push(reason)
+    attentionMap.set(athleteId, entry)
+  }
+  const weekAgo = Date.now() - 7 * 24 * 3600 * 1000
+  for (const [athleteId, routineId] of activeByAthlete) {
+    const last = lastByRoutine.get(routineId)
+    if (!last) addReason(athleteId, 'Nunca registró una sesión')
+    else if (new Date(last).getTime() < weekAgo) addReason(athleteId, `Sin registrar hace ${Math.floor((Date.now() - new Date(last).getTime()) / (24 * 3600 * 1000))} días`)
+  }
+  const overdueByAthlete = new Map<string, number>()
+  for (const f of overdueFeedback ?? []) overdueByAthlete.set(f.athlete_id, (overdueByAthlete.get(f.athlete_id) ?? 0) + 1)
+  for (const [athleteId, n] of overdueByAthlete) {
+    addReason(athleteId, `${n} ${n > 1 ? 'revisiones pendientes' : 'revisión pendiente'} hace más de 48 h`)
+  }
+  const attention = [...attentionMap.entries()]
+    .map(([id, v]) => ({ id, ...v }))
+    .sort((a, b) => b.reasons.length - a.reasons.length)
+
   const metrics = [
     { name: 'Revisiones pendientes', value: pending, href: '/coach/reviews', highlight: pending > 0 },
     { name: 'Alumnos', value: athletes?.length || 0, href: '/coach/athletes', highlight: false },
@@ -96,6 +141,27 @@ export default async function CoachDashboard() {
           </Link>
         ))}
       </section>
+
+      {attention.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h2 className="px-1 text-sm font-medium text-muted-foreground">Necesitan atención · {attention.length}</h2>
+          <div className="divide-y divide-border overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
+            {attention.slice(0, 5).map(a => (
+              <Link
+                key={a.id}
+                href={`/coach/athletes/${a.id}`}
+                className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/50"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium text-foreground">{a.name}</p>
+                  <p className="truncate text-sm text-muted-foreground">{a.reasons.join(' · ')}</p>
+                </div>
+                <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" />
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       {unseenNews.length > 0 ? (
         <NewsTicker items={unseenNews} />
