@@ -97,7 +97,7 @@ export function FabMenu({ items }: { items: FabMenuItem[] }) {
     const ux = Math.cos(rad)
     const uy = -Math.sin(rad)
     const d = 38 + Math.abs(ux) * 18 + (i % 2) * 16
-    return { transform: `translate(-50%, -50%) translate(${ux * d}px, ${uy * d}px)` }
+    return { transform: `translate(-50%, -50%) translate(${(ux * d).toFixed(2)}px, ${(uy * d).toFixed(2)}px)` }
   }
   const labelClass =
     'pointer-events-none absolute left-1/2 top-1/2 whitespace-nowrap rounded-md bg-card px-1.5 py-0.5 text-[10px] font-medium leading-none text-foreground shadow-sm ring-1 ring-foreground/10'
